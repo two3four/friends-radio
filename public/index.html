@@ -112,17 +112,9 @@
 
     <!-- login -->
     <div id="boothLogin">
-      <form id="ownerSetup" class="panel" hidden>
-        <h4>👑 First-time setup</h4>
-        <p class="muted small">No owner yet. The first person to do this becomes the owner, so do it right after you publish the site.</p>
-        <button class="btn primary wide" id="claimOwner" type="button" hidden>👑 Make <span id="claimWho"></span> the owner</button>
-        <p class="muted small" id="ownerOr">Or create an owner account with email + password:</p>
-        <input id="ownEmail" type="email" placeholder="Your email" required autocomplete="username">
-        <input id="ownPass" type="password" placeholder="Password (6+ characters)" minlength="6" required autocomplete="new-password">
-        <button class="btn primary wide" type="submit">Create owner account</button>
-      </form>
+      <p class="muted small" style="margin-top:12px">👑 Owner: just sign in with your owner Google account (👤 Sign in, top right). The booth opens automatically.</p>
       <form id="loginForm" class="stack" style="margin-top:12px">
-        <input id="loginId" placeholder="DJ name (owner: your email)" maxlength="100" required autocomplete="username">
+        <input id="loginId" placeholder="DJ name" maxlength="100" required autocomplete="username">
         <input id="loginPass" type="password" placeholder="Password" maxlength="64" required autocomplete="current-password">
         <button class="btn primary wide" type="submit">Enter the booth</button>
       </form>

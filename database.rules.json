@@ -3,7 +3,7 @@
     "admins": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid && !root.child('admins').exists() && auth.token.email != null",
+        ".write": "auth != null && $uid == auth.uid && auth.token.email == 'OWNER_EMAIL_HERE' && auth.token.email_verified == true",
         ".validate": "newData.val() == true"
       }
     },

@@ -165,6 +165,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.databaseURL) {
     if (me) goOnline();
     attachUserListeners();
     saveMemberProfile();
+    tryClaimOwner();
   });
 }
 
@@ -576,11 +577,6 @@ function renderBooth() {
   $('#boothLogin').hidden = loggedIn;
   $('#boothControls').hidden = !loggedIn;
   $('#adminOnly').hidden = role !== 'admin';
-  $('#ownerSetup').hidden = !(db && admins === null);
-  const canClaim = !!(db && admins === null && isMember() && !isDjAccount());
-  $('#claimOwner').hidden = !canClaim;
-  if (canClaim) $('#claimWho').textContent = currentUser.email || 'my account';
-  $('#ownerOr').textContent = canClaim ? 'Or use a different email + password:' : 'Create the owner account with email + password:';
   if (!loggedIn) return;
   $('#boothWho').textContent = myDjName;
   $('#boothRole').textContent = role === 'admin' ? 'OWNER' : 'DJ / RJ';
@@ -611,42 +607,19 @@ $('#loginForm').addEventListener('submit', (e) => {
   });
 });
 
-$('#ownerSetup').addEventListener('submit', (e) => {
-  e.preventDefault();
-  busy(async () => {
-    const email = $('#ownEmail').value.trim();
-    const pass = $('#ownPass').value;
-    $('#loginErr').textContent = '';
-    await leavePresence();
-    try {
-      let cred;
-      try { cred = await createUserWithEmailAndPassword(auth, email, pass); }
-      catch (err) {
-        if (err.code === 'auth/email-already-in-use') cred = await signInWithEmailAndPassword(auth, email, pass);
-        else throw err;
-      }
-      await set(ref(db, `admins/${cred.user.uid}`), true);
-      $('#ownPass').value = '';
-      toast('👑 You are the owner now!');
-    } catch (err) {
-      $('#loginErr').textContent = friendlyError(err);
-      goOnline();
-    }
-  });
-});
-
-$('#claimOwner').addEventListener('click', () => busy(async () => {
-  if (!isMember()) return;
-  if (!confirm(`Make ${currentUser.email || 'this account'} the owner of FRIENDS RADIO?`)) return;
-  $('#loginErr').textContent = '';
+// The owner is fixed in the database rules (by email). When that account signs in,
+// it registers itself as owner. For everyone else the database refuses, and we ignore that.
+const ownerTried = new Set();
+async function tryClaimOwner() {
+  if (!db || !isMember() || isDjAccount() || !currentUser.emailVerified || ownerTried.has(uid)) return;
+  if (admins && admins[uid] === true) return;
+  ownerTried.add(uid);
   try {
-    await currentUser.getIdToken(true); // make sure the database sees the Google sign-in
+    if ((await get(ref(db, `admins/${uid}`))).val() === true) return;
     await set(ref(db, `admins/${uid}`), true);
-    toast('👑 You are the owner now!');
-  } catch (err) {
-    $('#loginErr').textContent = `${friendlyError(err)} [${err.code || err.message}]`;
-  }
-}));
+    toast('👑 Welcome, owner! The DJ Booth has all your controls.');
+  } catch { /* not the owner account */ }
+}
 
 $('#logoutBtn').addEventListener('click', () => busy(async () => {
   await leavePresence();
@@ -858,6 +831,7 @@ async function afterLink(user) {
   attachUserListeners();
   saveMemberProfile();
   toast('✅ Signed in! Your nickname is saved to your account.');
+  tryClaimOwner();
 }
 
 const fmtDate = (ts) => (typeof ts === 'number' ? new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');

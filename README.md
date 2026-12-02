@@ -51,11 +51,12 @@ Everything below is free. Total setup time is about 20 minutes.
 
 ## Step 4: Become the owner and add DJs
 
-1. Open your Vercel link → join → click **🎧 DJ Booth**.
-2. Under **👑 First-time setup**, enter your email and a password → **Create owner account**.
-   ⚠️ The first person to do this becomes the owner, so do it right away, before you share the link.
+The owner is fixed by email in the database rules. Nobody else can become the owner.
+
+1. In `database.rules.json`, replace `OWNER_EMAIL_HERE` with your Google email, and paste the rules into Firebase (Step 1.4).
+   (This public repo keeps the placeholder, so your email isn't published. Keep your filled-in copy private.)
+2. Open your Vercel link → join → **👤 Sign in** → **Continue with Google** with that email. You become the owner automatically, and **🎧 DJ Booth** shows all the owner controls.
 3. In the booth → **Manage DJs / RJs** → add each DJ with a **name + password (6+ characters)**. Send them their name and password privately. They log in to the DJ Booth with them.
-4. Next time, you (the owner) log in to the booth with **your email + password**.
 
 ---
 
