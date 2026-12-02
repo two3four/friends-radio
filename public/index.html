@@ -40,16 +40,8 @@
   </div>
 </header>
 
-<section class="ded-banner" id="dedBanner" hidden aria-live="polite" title="Tap to expand / shrink">
-  <button class="db-close" id="dbClose" type="button" aria-label="Hide dedication banner">✕</button>
-  <div class="db-label">💌 NOW PLAYING · SONG DEDICATION</div>
-  <div class="db-song"><span id="dbSong"></span><span class="db-artist" id="dbArtist"></span></div>
-  <div class="db-people"><span class="db-from" id="dbFrom"></span><span class="db-arrow">➜</span><span class="db-to" id="dbTo"></span></div>
-  <div class="db-msg" id="dbMsg"></div>
-</section>
-
 <main class="layout">
-  <!-- ============ LEFT: RADIO + DEDICATE ============ -->
+  <!-- ============ LEFT: RADIO + DEDICATIONS ============ -->
   <div class="col-left">
     <section class="card radio">
       <div class="radio-top">
@@ -58,37 +50,46 @@
       </div>
       <div class="dj-line" id="djName">No DJ live right now</div>
       <div class="show-line" id="showName"></div>
-      <div class="np"><span class="np-label">NOW PLAYING</span><div id="nowPlaying" class="np-title">—</div></div>
+
+      <!-- dedication spotlight (while a dedication is on air) -->
+      <div class="spot" id="spot" hidden>
+        <div class="spot-label">💌 DEDICATION ON AIR</div>
+        <div class="spot-names"><span class="spot-from" id="spotFrom"></span><span class="spot-arrow">➜</span><span class="spot-to" id="spotTo"></span></div>
+        <div class="spot-song" id="spotSong"></div>
+        <div class="spot-msg" id="spotMsg"></div>
+        <button class="btn spot-video" id="spotVideo" type="button">🎬 Make WhatsApp status</button>
+      </div>
+
+      <div class="np" id="npBox"><span class="np-label">NOW PLAYING</span><div id="nowPlaying" class="np-title">—</div></div>
       <div class="player">
         <button class="play" id="playBtn" type="button" aria-label="Play radio">▶</button>
         <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
       </div>
       <div class="hint" id="playerHint"></div>
-      <div class="vibes-row">
-        <span class="muted small">Send vibes:</span>
-        <button type="button" class="vibe" data-e="❤️">❤️</button>
-        <button type="button" class="vibe" data-e="🔥">🔥</button>
-        <button type="button" class="vibe" data-e="🎉">🎉</button>
-        <button type="button" class="vibe" data-e="👏">👏</button>
-        <button type="button" class="vibe" data-e="😂">😂</button>
-        <button type="button" class="vibe" data-e="🕺">🕺</button>
+      <div class="radio-actions">
+        <button class="btn primary" id="openDedicate" type="button">💌 Dedicate a song</button>
+        <div class="vibes-row" aria-label="Send vibes">
+          <button type="button" class="vibe" data-e="❤️" title="Send love">❤️</button>
+          <button type="button" class="vibe" data-e="🔥" title="Fire">🔥</button>
+          <button type="button" class="vibe" data-e="🎉" title="Party">🎉</button>
+          <button type="button" class="vibe" data-e="👏" title="Clap">👏</button>
+          <button type="button" class="vibe" data-e="🕺" title="Dance">🕺</button>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h3>💌 Dedicate a song</h3>
-      <form id="dedForm" class="ded-form" autocomplete="off">
-        <input id="dSong" maxlength="80" placeholder="Song name *" required>
-        <input id="dArtist" maxlength="60" placeholder="Artist (optional)">
-        <input id="dTo" maxlength="40" placeholder="Dedicate to… (name, @friend, everyone) *" required>
-        <textarea id="dMsg" maxlength="200" rows="2" placeholder="Your message 💖 (optional)"></textarea>
-        <button class="btn primary wide" type="submit">Send dedication 💌</button>
-        <div class="err" id="dedErr"></div>
-      </form>
+    <section class="card side">
+      <div class="tabs" id="mainTabs">
+        <button class="tab m-only" data-tab="chat" type="button">💬 Chat</button>
+        <button class="tab" data-tab="dedList" type="button">💌 Dedications <span class="tab-count" id="dedTabCount"></span></button>
+        <button class="tab" data-tab="onlineList" type="button">👥 Online <span class="tab-count" id="onlineTabCount"></span></button>
+      </div>
+      <div id="dedList" class="tab-body"></div>
+      <div id="onlineList" class="tab-body" hidden></div>
     </section>
   </div>
 
-  <!-- ============ CENTER: CHAT ============ -->
+  <!-- ============ RIGHT: CHAT ============ -->
   <section class="card chat">
     <div class="chat-head"><h3>💬 Live Chat</h3><span class="muted small" id="typing"></span></div>
     <div id="messages" class="messages" aria-live="polite"></div>
@@ -96,23 +97,74 @@
     <form id="chatForm" class="composer" autocomplete="off">
       <button type="button" class="icon-btn" id="emojiBtn" aria-label="Emoji picker">😊</button>
       <input id="chatInput" maxlength="500" placeholder="Say something fun…">
-      <button class="btn primary" type="submit">Send</button>
+      <button class="btn primary send-btn" type="submit" aria-label="Send">➤</button>
       <div class="picker-pop" id="pickerPop" hidden>
         <emoji-picker id="picker" data-source="/vendor/emoji-data.json"></emoji-picker>
       </div>
     </form>
   </section>
-
-  <!-- ============ RIGHT: DEDICATIONS / ONLINE ============ -->
-  <aside class="card side">
-    <div class="tabs">
-      <button class="tab active" data-tab="dedList" type="button">💌 Dedications</button>
-      <button class="tab" data-tab="onlineList" type="button">👥 Online</button>
-    </div>
-    <div id="dedList" class="tab-body"></div>
-    <div id="onlineList" class="tab-body" hidden></div>
-  </aside>
 </main>
+
+<!-- ============ DEDICATE A SONG (sheet) ============ -->
+<div class="modal" id="dedModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><h3>💌 Dedicate a song</h3><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+    <form id="dedForm" class="ded-form" autocomplete="off">
+      <input id="dSong" maxlength="80" placeholder="Song name *" required>
+      <input id="dArtist" maxlength="60" placeholder="Singer / artist (optional)">
+      <input id="dTo" maxlength="40" placeholder="For… (name, @friend, everyone) *" required>
+      <textarea id="dMsg" maxlength="200" rows="3" placeholder="Your message 💖 (optional)"></textarea>
+      <button class="btn primary wide" type="submit">Send dedication 💌</button>
+      <div class="err" id="dedErr"></div>
+      <p class="muted small" style="margin:0">The DJ plays it on air and everyone sees your names on screen. You can make a WhatsApp status video of it too 🎬</p>
+    </form>
+  </div>
+</div>
+
+<!-- ============ CELEBRATION (when a dedication starts) ============ -->
+<div class="celebrate" id="celebrate" hidden>
+  <div class="cel-card">
+    <div class="cel-label">💌 NOW PLAYING · SONG DEDICATION</div>
+    <div class="cel-from" id="celFrom"></div>
+    <div class="cel-dedicates">dedicates to</div>
+    <div class="cel-to" id="celTo"></div>
+    <div class="cel-song" id="celSong"></div>
+    <div class="cel-msg" id="celMsg"></div>
+    <div class="cel-actions">
+      <button class="btn cel-video" id="celVideo" type="button">🎬 WhatsApp status</button>
+      <button class="btn" id="celClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ STATUS VIDEO MAKER ============ -->
+<div class="modal" id="svModal" hidden>
+  <div class="modal-card sv-card">
+    <div class="modal-head"><h3>🎬 WhatsApp status video</h3><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="sv-body">
+      <div class="sv-stage"><canvas id="svCanvas" width="720" height="1280"></canvas><video id="svResult" playsinline controls hidden></video></div>
+      <div class="sv-side">
+        <div class="sv-opts" id="svOpts">
+          <div class="label">Length</div>
+          <div class="seg" id="svLen">
+            <button type="button" data-len="15" class="on">15 s</button>
+            <button type="button" data-len="30">30 s</button>
+          </div>
+          <label class="switch-row"><input type="checkbox" id="svSound" checked> 🎵 Add the radio sound</label>
+          <label class="switch-row"><input type="checkbox" id="svCam"> 🤳 Add my selfie camera</label>
+        </div>
+        <button class="btn primary wide" id="svRecord" type="button">⏺ Record my status</button>
+        <div class="sv-progress" id="svProgress" hidden><i id="svBar"></i></div>
+        <div class="sv-done" id="svDone" hidden>
+          <button class="btn primary wide" id="svShare" type="button">📤 Share to WhatsApp</button>
+          <a class="btn wide" id="svDownload" download>⬇ Download video</a>
+          <button class="btn wide" id="svAgain" type="button">↺ Record again</button>
+        </div>
+        <p class="muted small" id="svHint">Keep this screen open while it records. Then share it and pick WhatsApp → My status.</p>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ============ DJ BOOTH DRAWER ============ -->
 <div id="booth" class="drawer" hidden>

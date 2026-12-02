@@ -11,6 +11,7 @@ import {
   query, orderByChild, equalTo, limitToLast, onDisconnect, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 import { firebaseConfig } from './firebase-config.js';
+import { openStatusVideo } from './status-video.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
@@ -28,6 +29,7 @@ let role = null;           // 'admin' | 'dj' | null
 let myDjName = '';
 let state = { station: {}, onAir: {} };
 let dedications = [];
+let dedicationsLoadedAt = 0;
 let presence = {};
 let reactions = {};
 let djs = {};
@@ -200,6 +202,7 @@ function attachListeners() {
   watch(query(ref(db, 'dedications'), orderByChild('ts'), limitToLast(100)), (s) => {
     dedications = [];
     s.forEach((c) => { dedications.push({ id: c.key, ...c.val() }); });
+    if (!dedicationsLoadedAt) dedicationsLoadedAt = Date.now();
     renderDedications();
   });
   watch(ref(db, 'reactions'), (s) => { reactions = s.val() || {}; refreshAllReactions(); });
@@ -388,29 +391,34 @@ function toggleReaction(msgId, emoji) {
   (mine ? remove(r) : set(r, me.nick)).catch((e) => toast(friendlyError(e)));
 }
 
-function buildMessage(m) {
-  const root = el('div', 'msg ' + m.type);
+// Same person, within 5 minutes: show the bubble without repeating avatar and name.
+const isCont = (m, prev) => !!(prev && prev.type === 'chat' && m.type === 'chat' && prev.uid === m.uid && (m.ts - prev.ts) < 5 * 60000);
+function buildMessage(m, prev) {
+  const root = el('div', 'msg ' + (m.type === 'dedication' ? 'note' : m.type));
   root.dataset.id = m.id;
 
   if (m.type === 'system') {
     root.textContent = m.text;
+    // the radio card already shows what's playing: keep these shout-outs out of the chat
+    if (/^🎶 Now playing/.test(m.text || '')) root.hidden = true;
   } else if (m.type === 'announce') {
     root.append(el('div', 'ann-h', `📢 ANNOUNCEMENT · DJ ${m.djName}`), el('div', '', m.text));
   } else if (m.type === 'dedication') {
-    root.append(
-      el('div', 'ded-h', '💌 SONG DEDICATION'),
-      el('div', 'ded-song', `🎵 ${m.song}${m.artist ? ' — ' + m.artist : ''}`),
-      el('div', '', `${m.avatar || ''} ${m.nick} ➜ ${m.to}`)
-    );
-    if (m.message) root.append(el('div', 'ded-msg', `“${m.message}”`));
+    // slim one-liner; the full card lives in the Dedications tab
+    root.append(`💌 `, el('b', '', m.nick), ' dedicated ', el('b', '', m.song), ' to ', el('b', '', m.to));
+    root.title = m.message ? `“${m.message}”` : 'See all dedications';
+    root.onclick = () => setTab('dedList');
   } else {
     if (uid && m.uid === uid) root.classList.add('mine');
+    if (isCont(m, prev)) root.classList.add('cont');
     const body = el('div', 'msg-body');
     const meta = el('div', 'meta');
-    meta.append(el('span', 'nick', m.nick));
+    const nick = el('span', 'nick', m.nick);
+    if (m.name) nick.title = m.name;
+    meta.append(nick);
     if (m.dj) meta.append(el('span', 'djtag', '🎧 DJ'));
     else if (m.member) meta.append(el('span', 'membertag', '✓'));
-    meta.append(el('span', 'rname', m.name), el('span', 'time', fmtTime(m.ts)));
+    meta.append(el('span', 'time', fmtTime(m.ts)));
     const text = m.text || '';
     const bubble = el('div', 'bubble' + (emojiOnly(text) ? ' emoji-only' : ''), text);
     const reacts = el('div', 'reactions');
@@ -437,8 +445,10 @@ function buildMessage(m) {
 }
 function addMessage(m) {
   const stick = nearBottom();
+  let prev = null;
+  for (const x of messagesById.values()) prev = x;     // last message shown
   messagesById.set(m.id, m);
-  $('#messages').append(buildMessage(m));
+  $('#messages').append(buildMessage(m, prev));
   if (stick || (uid && m.uid === uid)) scrollBottom();
   if (m.uid && typingData[m.uid]) { delete typingData[m.uid]; renderTyping(); }
 }
@@ -450,7 +460,8 @@ function removeMessageEl(id) {
 function rerenderMessages() {
   const box = $('#messages');
   box.textContent = '';
-  messagesById.forEach((m) => box.append(buildMessage(m)));
+  let prev = null;
+  messagesById.forEach((m) => { box.append(buildMessage(m, prev)); prev = m; });
   scrollBottom();
 }
 
@@ -487,9 +498,14 @@ function insertAtCursor(text) {
 QUICK.forEach((q) => {
   const b = el('button', '', q);
   b.type = 'button';
+  b.onmousedown = (e) => e.preventDefault();       // keep the keyboard open
   b.onclick = () => insertAtCursor(q);
   $('#quickEmojis').append(b);
 });
+// quick emojis only while typing, so the chat stays calm
+let composeT = null;
+$('#chatInput').addEventListener('focus', () => { clearTimeout(composeT); $('.chat').classList.add('composing'); });
+$('#chatInput').addEventListener('blur', () => { composeT = setTimeout(() => $('.chat').classList.remove('composing'), 200); });
 
 // full emoji picker (all emojis, search, skin tones)
 $('#emojiBtn').addEventListener('click', (e) => {
@@ -542,6 +558,7 @@ function renderTyping() {
 function renderOnline() {
   const list = Object.values(presence).filter((u) => u && u.nick);
   $('#listenerCount').textContent = `👥 ${list.length} online`;
+  $('#onlineTabCount').textContent = list.length ? String(list.length) : '';
   const box = $('#onlineList');
   box.textContent = '';
   if (!list.length) { box.append(el('div', 'empty', 'Nobody here yet')); return; }
@@ -578,6 +595,7 @@ $('#dedForm').addEventListener('submit', async (e) => {
     lastDed = Date.now();
     $('#dedErr').textContent = '';
     e.target.reset();
+    $('#dedModal').hidden = true;
     toast('💌 Dedication sent to the DJ!');
   } catch (err) {
     $('#dedErr').textContent = friendlyError(err);
@@ -588,55 +606,98 @@ const STATUS_TEXT = { pending: 'in queue', playing: 'on air now', played: 'playe
 function renderDedications() {
   const box = $('#dedList');
   box.textContent = '';
-  const list = [...dedications].reverse();
-  if (!list.length) box.append(el('div', 'empty', 'No dedications yet. Be the first to dedicate a song 💌'));
+  // on air first, then waiting (oldest first), then finished (newest first)
+  const order = { playing: 0, pending: 1, played: 2, skipped: 3 };
+  const list = [...dedications].sort((a, b) => (order[a.status] ?? 4) - (order[b.status] ?? 4) ||
+    (a.status === 'pending' ? a.ts - b.ts : b.ts - a.ts));
+  const open = dedications.filter((d) => d.status === 'pending' || d.status === 'playing').length;
+  $('#dedTabCount').textContent = open ? String(open) : '';
+  if (!list.length) box.append(el('div', 'empty', 'No dedications yet. Be the first — tap 💌 Dedicate a song'));
   list.forEach((d) => {
-    const c = el('div', 'ded-card');
-    const head = el('div', 'row');
-    head.style.justifyContent = 'space-between';
-    head.append(el('span', 'song', `🎵 ${d.song}`), el('span', 'status ' + d.status, STATUS_TEXT[d.status] || d.status));
-    c.append(head);
-    if (d.artist) c.append(el('div', 'muted', d.artist));
-    c.append(el('div', '', `${d.avatar || ''} ${d.from} ➜ ${d.to}`));
+    const c = el('div', 'ded-card ' + d.status);
+    const top = el('div', 'ded-top');
+    const names = el('div', 'names');
+    names.append(`${d.avatar || '💌'} `, el('b', '', d.from), ' ➜ ', el('b', '', d.to));
+    top.append(names, el('span', 'status ' + d.status, STATUS_TEXT[d.status] || d.status));
+    c.append(top, el('div', 'song', `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`));
     if (d.message) c.append(el('div', 'ded-msg', `“${d.message}”`));
+    if (d.status === 'playing' || d.status === 'played') {
+      const v = el('button', 'mini-btn', '🎬 Status video');
+      v.type = 'button';
+      v.onclick = () => openVideo(d);
+      c.append(v);
+    }
     box.append(c);
   });
   renderQueue();
-  renderDedBanner();
+  renderSpotlight();
 }
 
-// ---------- big banner while a dedication is on air ----------
-let bannerHidden = '', bannerMiniT = null;
-function renderDedBanner() {
-  const b = $('#dedBanner');
+// ---------- dedication on air: short celebration, then a spotlight in the radio card ----------
+let celebratedId = '', celebrateT = null, spotDed = null;
+function renderSpotlight() {
   const d = dedications.find((x) => x.status === 'playing');
-  if (!d || bannerHidden === d.id) { b.hidden = true; return; }
-  if (b.dataset.id !== d.id) {
-    b.dataset.id = d.id;
-    $('#dbSong').textContent = `🎵 ${d.song}`;
-    $('#dbArtist').textContent = d.artist ? `— ${d.artist}` : '';
-    $('#dbFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
-    $('#dbTo').textContent = `💖 ${d.to}`;
-    $('#dbMsg').textContent = d.message ? `“${d.message}”` : '';
-    b.classList.remove('mini', 'pop');
-    b.hidden = false;
-    void b.offsetWidth;            // restart the pop-in animation
-    b.classList.add('pop');
-    for (let i = 0; i < 10; i++) setTimeout(() => floatEmoji(['💖', '💌', '🎶', '✨'][i % 4]), i * 140);
-    clearTimeout(bannerMiniT);
-    bannerMiniT = setTimeout(() => b.classList.add('mini'), 25000);
+  spotDed = d || null;
+  $('#spot').hidden = !d;
+  if (!d) { closeCelebrate(); return; }
+  $('#spotFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
+  $('#spotTo').textContent = `💖 ${d.to}`;
+  $('#spotSong').textContent = `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`;
+  $('#spotMsg').textContent = d.message ? `“${d.message}”` : '';
+  if (celebratedId !== d.id) {
+    const first = celebratedId === '' && dedicationsLoadedAt && Date.now() - dedicationsLoadedAt < 1500 && (Date.now() - (d.ts || 0)) > 5 * 60000;
+    celebratedId = d.id;
+    if (!first) showCelebrate(d);       // don't pop up for an old one already playing when the page opens
   }
-  b.hidden = false;
 }
-$('#dedBanner').addEventListener('click', (e) => {
-  if (e.target.closest('#dbClose')) { bannerHidden = $('#dedBanner').dataset.id; $('#dedBanner').hidden = true; return; }
-  $('#dedBanner').classList.toggle('mini');
+function showCelebrate(d) {
+  $('#celFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
+  $('#celTo').textContent = `💖 ${d.to}`;
+  $('#celSong').textContent = `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`;
+  $('#celMsg').textContent = d.message ? `“${d.message}”` : '';
+  $('#celebrate').hidden = false;
+  for (let i = 0; i < 12; i++) setTimeout(() => floatEmoji(['💖', '💌', '🎶', '✨'][i % 4]), i * 130);
+  clearTimeout(celebrateT);
+  celebrateT = setTimeout(closeCelebrate, 8000);
+}
+function closeCelebrate() { clearTimeout(celebrateT); $('#celebrate').hidden = true; }
+$('#celClose').addEventListener('click', closeCelebrate);
+$('#celebrate').addEventListener('click', (e) => { if (e.target.id === 'celebrate') closeCelebrate(); });
+$('#celVideo').addEventListener('click', () => { const d = spotDed; closeCelebrate(); if (d) openVideo(d); });
+$('#spotVideo').addEventListener('click', () => spotDed && openVideo(spotDed));
+
+function openVideo(d) {
+  openStatusVideo(d, {
+    streamUrl: () => (state.station && state.station.streamUrl) || '',
+    stationName: (state.station && state.station.name) || 'Friends Radio',
+    toast,
+  });
+}
+
+// ---------- dedicate-a-song sheet ----------
+function openModal(id) { $(id).hidden = false; }
+$$('.modal').forEach((m) => m.addEventListener('click', (e) => {
+  if (e.target === m || e.target.closest('[data-close]')) m.hidden = true;
+}));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { $$('.modal').forEach((m) => { if (m.id !== 'svModal') m.hidden = true; }); closeCelebrate(); }
+});
+$('#openDedicate').addEventListener('click', () => {
+  if (!me) { toast('Join first, then dedicate 💌'); return; }
+  openModal('#dedModal');
+  setTimeout(() => $('#dSong').focus(), 50);
 });
 
-$$('.side .tab').forEach((t) => t.addEventListener('click', () => {
-  $$('.side .tab').forEach((x) => x.classList.toggle('active', x === t));
-  $$('.side .tab-body').forEach((b) => { b.hidden = b.id !== t.dataset.tab; });
-}));
+// ---------- tabs (on phones Chat is a tab too) ----------
+function setTab(tab) {
+  document.body.dataset.tab = tab;
+  $$('#mainTabs .tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  $$('.side .tab-body').forEach((b) => { b.hidden = b.id !== tab; });
+}
+$$('#mainTabs .tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+const phone = window.matchMedia('(max-width: 760px)');
+setTab(phone.matches ? 'chat' : 'dedList');
+phone.addEventListener('change', () => { if (!phone.matches && document.body.dataset.tab === 'chat') setTab('dedList'); });
 
 // ================= DJ BOOTH =================
 $('#openBooth').addEventListener('click', () => { $('#booth').hidden = false; renderBooth(); });
