@@ -443,10 +443,32 @@ function buildMessage(m, prev) {
   root.append(tools);
   return root;
 }
-function addMessage(m) {
-  const stick = nearBottom();
+// Chat shows only people talking (and DJ announcements). Automatic notices
+// (dedications, on air / off air) go to one "latest activity" line above it.
+const inChat = (m) => m.type === 'chat' || m.type === 'announce';
+let activityTs = 0, activityMsg = null;
+function noteActivity(m) {
+  if (m.type === 'system' && /^🎶 Now playing/.test(m.text || '')) return;   // the radio card shows this
+  if ((m.ts || 0) < activityTs) return;
+  activityTs = m.ts || 0; activityMsg = m;
+  const box = $('#activity');
+  $('#activityText').textContent = m.type === 'dedication'
+    ? `💌 ${m.nick} dedicated “${m.song}” to ${m.to}`
+    : m.text;
+  $('#activityTime').textContent = fmtTime(m.ts);
+  box.hidden = false;
+  box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+}
+$('#activity').addEventListener('click', () => { if (activityMsg && activityMsg.type === 'dedication') setTab('dedList'); });
+function lastChatMsg() {
   let prev = null;
-  for (const x of messagesById.values()) prev = x;     // last message shown
+  for (const x of messagesById.values()) if (inChat(x)) prev = x;
+  return prev;
+}
+function addMessage(m) {
+  if (!inChat(m)) { messagesById.set(m.id, m); noteActivity(m); return; }
+  const stick = nearBottom();
+  const prev = lastChatMsg();                          // last message shown
   messagesById.set(m.id, m);
   $('#messages').append(buildMessage(m, prev));
   if (stick || (uid && m.uid === uid)) scrollBottom();
@@ -461,7 +483,7 @@ function rerenderMessages() {
   const box = $('#messages');
   box.textContent = '';
   let prev = null;
-  messagesById.forEach((m) => { box.append(buildMessage(m, prev)); prev = m; });
+  messagesById.forEach((m) => { if (inChat(m)) { box.append(buildMessage(m, prev)); prev = m; } });
   scrollBottom();
 }
 
@@ -504,8 +526,8 @@ QUICK.forEach((q) => {
 });
 // quick emojis only while typing, so the chat stays calm
 let composeT = null;
-$('#chatInput').addEventListener('focus', () => { clearTimeout(composeT); $('.chat').classList.add('composing'); });
-$('#chatInput').addEventListener('blur', () => { composeT = setTimeout(() => $('.chat').classList.remove('composing'), 200); });
+$('#chatInput').addEventListener('focus', () => { clearTimeout(composeT); $('section.chat').classList.add('composing'); });
+$('#chatInput').addEventListener('blur', () => { composeT = setTimeout(() => $('section.chat').classList.remove('composing'), 200); });
 
 // full emoji picker (all emojis, search, skin tones)
 $('#emojiBtn').addEventListener('click', (e) => {

@@ -92,7 +92,8 @@
   <!-- ============ RIGHT: CHAT ============ -->
   <section class="card chat">
     <div class="chat-head"><h3>💬 Live Chat</h3><span class="muted small" id="typing"></span></div>
-    <div id="messages" class="messages" aria-live="polite"></div>
+    <button type="button" class="activity" id="activity" hidden><span id="activityText"></span><span class="activity-time" id="activityTime"></span></button>
+    <div id="messages" class="messages" aria-live="polite" data-empty="No messages yet — say hi 👋"></div>
     <div class="quick-emojis" id="quickEmojis"></div>
     <form id="chatForm" class="composer" autocomplete="off">
       <button type="button" class="icon-btn" id="emojiBtn" aria-label="Emoji picker">😊</button>
