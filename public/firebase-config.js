@@ -1,15 +1,11 @@
-// Paste your Firebase web config here (Firebase console → Project settings → Your apps → Web app).
+// Firebase web config for FRIENDS RADIO (Firebase console → Project settings → Your apps → Web app).
 // These values are safe to publish: the database rules decide who can do what.
-// Replace `null` with the object Firebase gives you, for example:
-//
-// export const firebaseConfig = {
-//   apiKey: "AIza...",
-//   authDomain: "friends-radio-xxxx.firebaseapp.com",
-//   databaseURL: "https://friends-radio-xxxx-default-rtdb.firebaseio.com",
-//   projectId: "friends-radio-xxxx",
-//   storageBucket: "friends-radio-xxxx.appspot.com",
-//   messagingSenderId: "1234567890",
-//   appId: "1:1234567890:web:abcdef"
-// };
-
-export const firebaseConfig = null;
+export const firebaseConfig = {
+  apiKey: "AIzaSyCytd5vuUuwOFuR4cmnU7nw4MyTchCfDZc",
+  authDomain: "friends-radio-1da4d.firebaseapp.com",
+  databaseURL: "https://friends-radio-1da4d-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "friends-radio-1da4d",
+  storageBucket: "friends-radio-1da4d.firebasestorage.app",
+  messagingSenderId: "829898766580",
+  appId: "1:829898766580:web:6356479c08724f692686a1"
+};
