@@ -119,7 +119,12 @@
     <form id="dedForm" class="ded-form" autocomplete="off">
       <input id="dSong" maxlength="80" placeholder="Song name *" required>
       <input id="dArtist" maxlength="60" placeholder="Singer / artist (optional)">
-      <input id="dTo" maxlength="40" placeholder="For… (name, @friend, everyone) *" required>
+      <div class="pick-people">
+        <div class="pick-head"><span>💖 Dedicate to <small class="muted">— tap one or more</small></span><span class="pick-count" id="pickCount"></span></div>
+        <input id="pickSearch" class="pick-search" placeholder="🔎 Search people…" autocomplete="off" hidden>
+        <div class="pick-list" id="pickList"></div>
+      </div>
+      <input id="dTo" maxlength="40" placeholder="…or type a name *" required>
       <textarea id="dMsg" maxlength="200" rows="3" placeholder="Your message 💖 (optional)"></textarea>
       <button class="btn primary wide" type="submit">Send dedication 💌</button>
       <div class="err" id="dedErr"></div>

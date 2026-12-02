@@ -638,6 +638,7 @@ function renderTyping() {
 
 // ================= ONLINE =================
 function renderOnline() {
+  if (!$('#dedModal').hidden && !$('#dedForm').hidden) renderPicker();   // keep the people list fresh
   const list = Object.values(presence).filter((u) => u && u.nick);
   $('#listenerCount').textContent = `👥 ${list.length} online`;
   $('#onlineTabCount').textContent = list.length ? String(list.length) : '';
@@ -677,6 +678,7 @@ $('#dedForm').addEventListener('submit', async (e) => {
     lastDed = Date.now();
     $('#dedErr').textContent = '';
     e.target.reset();
+    picked.clear();
     showDedDone({ ...d, from: me.nick });
   } catch (err) {
     $('#dedErr').textContent = friendlyError(err);
@@ -718,6 +720,67 @@ function showDedDone(d) {
 }
 $('#dedWa').addEventListener('click', () => doneDed && shareWhatsApp(doneDed));
 $('#dedDoneClose').addEventListener('click', () => { $('#dedModal').hidden = true; });
+
+// ---------- pick people for a dedication (online now + people seen in chat / dedications) ----------
+const picked = new Map();          // lowercased nick -> nick ('*' = everyone)
+function peopleList() {
+  const map = new Map();
+  const mine = me && me.nick ? me.nick.toLowerCase() : '';
+  const add = (nick, avatar, online) => {
+    nick = clean(nick, 20); if (!nick) return;
+    const k = nick.toLowerCase(); if (k === mine) return;
+    const cur = map.get(k);
+    if (cur) { cur.online = cur.online || online; if (!cur.avatar && avatar) cur.avatar = avatar; }
+    else map.set(k, { nick, avatar: avatar || '', online });
+  };
+  Object.values(presence).forEach((p) => p && add(p.nick, p.avatar, true));
+  messagesById.forEach((m) => { if (m.type === 'chat' || m.type === 'dedication') add(m.nick, m.avatar, false); });
+  dedications.forEach((d) => add(d.from, d.avatar, false));
+  return [...map.values()].sort((x, y) => (y.online - x.online) || x.nick.localeCompare(y.nick));
+}
+function namesText(list) {
+  if (!list.length) return '';
+  const join = (xs) => (xs.length === 1 ? xs[0] : xs.slice(0, -1).join(', ') + ' & ' + xs[xs.length - 1]);
+  let t = join(list);
+  for (let k = list.length - 1; t.length > 40 && k >= 1; k--) t = `${list.slice(0, k).join(', ')} & ${list.length - k} more`;
+  return t.slice(0, 40);
+}
+function pickChip(p, on, onClick) {
+  const b = el('button', 'pick-chip' + (on ? ' on' : '') + (p.online ? ' online' : ''));
+  b.type = 'button';
+  b.append(el('span', 'pc-av', p.avatar || '🙂'), el('span', 'pc-name', p.nick));
+  if (p.online) b.title = 'Online now';
+  b.onclick = onClick;
+  return b;
+}
+function renderPicker() {
+  const people = peopleList();
+  const q = $('#pickSearch').value.trim().toLowerCase();
+  $('#pickSearch').hidden = people.length < 9;
+  const box = $('#pickList');
+  box.textContent = '';
+  box.append(pickChip({ nick: 'Everyone', avatar: '🌍' }, picked.has('*'), () => {
+    const was = picked.has('*'); picked.clear(); if (!was) picked.set('*', 'everyone'); syncTo();
+  }));
+  people.filter((p) => !q || p.nick.toLowerCase().includes(q)).forEach((p) => {
+    const k = p.nick.toLowerCase();
+    box.append(pickChip(p, picked.has(k), () => {
+      picked.delete('*');
+      picked.has(k) ? picked.delete(k) : picked.set(k, p.nick);
+      syncTo();
+    }));
+  });
+  if (!people.length) box.append(el('span', 'muted small', 'No one else here yet — type a name below'));
+  const n = [...picked.keys()].filter((k) => k !== '*').length;
+  $('#pickCount').textContent = picked.has('*') ? 'everyone' : n ? `${n} selected` : '';
+}
+function syncTo() {
+  $('#dTo').value = picked.has('*') ? 'everyone' : namesText([...picked.values()]);
+  renderPicker();
+}
+$('#pickSearch').addEventListener('input', renderPicker);
+$('#pickSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+$('#dTo').addEventListener('input', () => { if (picked.size) { picked.clear(); renderPicker(); } });   // typing your own name(s)
 
 const STATUS_TEXT = { pending: 'in queue', playing: 'on air now', played: 'played', skipped: 'skipped' };
 function renderDedications() {
@@ -813,6 +876,7 @@ document.addEventListener('keydown', (e) => {
 $('#openDedicate').addEventListener('click', () => {
   if (!me) { toast('Join first, then dedicate 💌'); return; }
   $('#dedForm').hidden = false; $('#dedDone').hidden = true;
+  picked.clear(); $('#pickSearch').value = ''; renderPicker();
   openModal('#dedModal');
   setTimeout(() => $('#dSong').focus(), 50);
 });
