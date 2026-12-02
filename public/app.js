@@ -577,6 +577,10 @@ function renderBooth() {
   $('#boothControls').hidden = !loggedIn;
   $('#adminOnly').hidden = role !== 'admin';
   $('#ownerSetup').hidden = !(db && admins === null);
+  const canClaim = !!(db && admins === null && isMember() && !isDjAccount());
+  $('#claimOwner').hidden = !canClaim;
+  if (canClaim) $('#claimWho').textContent = currentUser.email || 'my account';
+  $('#ownerOr').textContent = canClaim ? 'Or use a different email + password:' : 'Create the owner account with email + password:';
   if (!loggedIn) return;
   $('#boothWho').textContent = myDjName;
   $('#boothRole').textContent = role === 'admin' ? 'OWNER' : 'DJ / RJ';
@@ -630,6 +634,18 @@ $('#ownerSetup').addEventListener('submit', (e) => {
     }
   });
 });
+
+$('#claimOwner').addEventListener('click', () => busy(async () => {
+  if (!isMember()) return;
+  if (!confirm(`Make ${currentUser.email || 'this account'} the owner of FRIENDS RADIO?`)) return;
+  $('#loginErr').textContent = '';
+  try {
+    await set(ref(db, `admins/${uid}`), true);
+    toast('👑 You are the owner now!');
+  } catch (err) {
+    $('#loginErr').textContent = friendlyError(err);
+  }
+}));
 
 $('#logoutBtn').addEventListener('click', () => busy(async () => {
   await leavePresence();
