@@ -425,3 +425,12 @@ a.btn { text-align: center; text-decoration: none; display: block; }
 .mini-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .mini-row .mini-btn { margin-top: 0; }
 .ded-card .mini-btn.wa { border-color: #25d36688; color: #7ef0a8; }
+
+/* share buttons on the main page */
+.ra-main { display: flex; gap: 8px; align-items: center; }
+.invite-btn { background: #25d36622; border: 1px solid #25d36677; color: #7ef0a8; font-weight: 800; padding: 10px 12px; }
+.invite-btn:hover { background: #25d36633; }
+.spot-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.spot-btns .btn { margin-top: 0; }
+.spot-wa { background: #25d366; color: #052e16; border: 0; font-weight: 800; }
+.cel-actions .cel-wa { background: #25d366; color: #052e16; font-weight: 800; }

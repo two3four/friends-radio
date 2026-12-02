@@ -674,15 +674,29 @@ $('#dedForm').addEventListener('submit', async (e) => {
 // "I dedicated a song to you" — ready-made WhatsApp message, the sender just picks the person.
 function waText(d) {
   const station = (state.station && state.station.name) || 'Friends Radio';
-  return `Hey ${d.to}! 💌 I dedicated a song to you on ${station}
-🎵 "${d.song}"${d.artist ? ' by ' + d.artist : ''}`
-    + (d.message ? `
-“${d.message}”` : '')
+  const song = `🎵 "${d.song}"${d.artist ? ' by ' + d.artist : ''}`;
+  const msg = d.message ? `
+“${d.message}”` : '';
+  if (uid && d.uid === uid) {           // the person who dedicated it
+    return `Hey ${d.to}! 💌 Check this out — I dedicated a song to you on ${station}
+${song}${msg}
+
+Listen live 👉 ${location.origin}/`;
+  }
+  return `Check this out 💌 On ${station} we dedicate songs to each other!
+${d.from} dedicated ${song} to ${d.to}${msg}`
     + `
 
-Check it out and listen live 👉 ${location.origin}/`;
+Listen live and dedicate a song to your friends 👉 ${location.origin}/`;
 }
-function shareWhatsApp(d) { window.open('https://wa.me/?text=' + encodeURIComponent(waText(d)), '_blank', 'noopener'); }
+function inviteText() {
+  const station = (state.station && state.station.name) || 'Friends Radio';
+  return `🎧 Join me on ${station}! We chat, listen live and dedicate songs to each other 💌
+👉 ${location.origin}/`;
+}
+const openWa = (text) => window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+function shareWhatsApp(d) { if (d) openWa(waText(d)); }
+$('#shareApp').addEventListener('click', () => openWa(inviteText()));
 let doneDed = null;
 function showDedDone(d) {
   doneDed = d;
@@ -713,9 +727,10 @@ function renderDedications() {
     c.append(top, el('div', 'song', `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`));
     if (d.message) c.append(el('div', 'ded-msg', `“${d.message}”`));
     const btns = el('div', 'mini-row');
-    if (uid && d.uid === uid) {
-      const w = el('button', 'mini-btn wa', '💬 Send on WhatsApp');
-      w.type = 'button'; w.title = `Tell ${d.to} about it`;
+    {
+      const mine = uid && d.uid === uid;
+      const w = el('button', 'mini-btn wa', mine ? '💬 Send on WhatsApp' : '💬 Share');
+      w.type = 'button'; w.title = mine ? `Tell ${d.to} about it` : 'Share this dedication on WhatsApp';
       w.onclick = () => shareWhatsApp(d);
       btns.append(w);
     }
@@ -764,6 +779,8 @@ $('#celClose').addEventListener('click', closeCelebrate);
 $('#celebrate').addEventListener('click', (e) => { if (e.target.id === 'celebrate') closeCelebrate(); });
 $('#celVideo').addEventListener('click', () => { const d = spotDed; closeCelebrate(); if (d) openVideo(d); });
 $('#spotVideo').addEventListener('click', () => spotDed && openVideo(spotDed));
+$('#spotShare').addEventListener('click', () => shareWhatsApp(spotDed));
+$('#celShare').addEventListener('click', () => shareWhatsApp(spotDed));
 
 function openVideo(d) {
   openStatusVideo(d, {

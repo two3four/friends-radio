@@ -57,7 +57,10 @@
         <div class="spot-names"><span class="spot-from" id="spotFrom"></span><span class="spot-arrow">➜</span><span class="spot-to" id="spotTo"></span></div>
         <div class="spot-song" id="spotSong"></div>
         <div class="spot-msg" id="spotMsg"></div>
-        <button class="btn spot-video" id="spotVideo" type="button">🎬 Make WhatsApp status</button>
+        <div class="spot-btns">
+          <button class="btn spot-wa" id="spotShare" type="button">💬 Share on WhatsApp</button>
+          <button class="btn spot-video" id="spotVideo" type="button">🎬 Status video</button>
+        </div>
       </div>
 
       <div class="np" id="npBox"><span class="np-label">NOW PLAYING</span><div id="nowPlaying" class="np-title">—</div></div>
@@ -67,7 +70,10 @@
       </div>
       <div class="hint" id="playerHint"></div>
       <div class="radio-actions">
-        <button class="btn primary" id="openDedicate" type="button">💌 Dedicate a song</button>
+        <div class="ra-main">
+          <button class="btn primary" id="openDedicate" type="button">💌 Dedicate a song</button>
+          <button class="btn invite-btn" id="shareApp" type="button" title="Invite friends on WhatsApp">💬 Invite</button>
+        </div>
         <div class="vibes-row" aria-label="Send vibes">
           <button type="button" class="vibe" data-e="❤️" title="Send love">❤️</button>
           <button type="button" class="vibe" data-e="🔥" title="Fire">🔥</button>
@@ -139,7 +145,8 @@
     <div class="cel-song" id="celSong"></div>
     <div class="cel-msg" id="celMsg"></div>
     <div class="cel-actions">
-      <button class="btn cel-video" id="celVideo" type="button">🎬 WhatsApp status</button>
+      <button class="btn cel-wa" id="celShare" type="button">💬 Share</button>
+      <button class="btn cel-video" id="celVideo" type="button">🎬 Status video</button>
       <button class="btn" id="celClose" type="button">Close</button>
     </div>
   </div>
