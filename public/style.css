@@ -181,6 +181,39 @@ emoji-picker {
 .setup { background: #ffd23f22; border: 1px solid #ffd23f88; color: var(--yellow); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
+/* ---------- accounts & credits ---------- */
+body:not(.credits-on) .credits-only { display: none !important; }
+#adminOnly .credits-only { display: revert !important; }
+.coin-pill { cursor: pointer; color: var(--yellow); font-weight: 700; }
+.btn.google { background: #fff; color: #222; border: 0; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.google .g { font-weight: 900; color: #4285f4; font-size: 18px; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 12px 0 8px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.balance { font-size: 40px; font-weight: 900; color: var(--yellow); }
+.balance::before { content: "🪙 "; }
+.log-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.log-row .amt { font-weight: 800; white-space: nowrap; }
+.log-row .amt.plus { color: var(--green); }
+.log-row .amt.minus { color: var(--red); }
+.switch-row { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.switch-row input { width: 18px; height: 18px; accent-color: var(--pink); }
+select { width: 100%; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; }
+.membertag { font-size: 10px; color: var(--cyan); font-weight: 800; }
+#creditsChip.on, #buyChip.on { background: var(--green); color: #062; }
+.steps { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.rate { font-size: 13px; color: var(--yellow); font-weight: 700; }
+.file-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); background: var(--bg2); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.file-label input { padding: 0; border: 0; background: none; font-size: 12px; }
+.shot-preview { max-width: 100%; max-height: 180px; border-radius: 10px; object-fit: contain; align-self: flex-start; }
+.req { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.req .row input { padding: 6px 8px; width: 90px; }
+.req .btn { padding: 5px 10px; font-size: 12px; }
+.warn { color: var(--red); font-weight: 700; font-size: 12px; }
+.status.approved { background: #34d39933; color: var(--green); }
+.status.rejected { background: #ff3b5c33; color: var(--red); }
+.img-modal { position: fixed; inset: 0; z-index: 80; background: #000d; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+.img-modal img { max-width: 100%; max-height: 80vh; border-radius: 10px; }
+
 /* ---------- booth drawer ---------- */
 .drawer { position: fixed; inset: 0; z-index: 40; background: #0008; display: flex; justify-content: flex-end; }
 .drawer[hidden] { display: none; }

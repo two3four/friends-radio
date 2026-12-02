@@ -3,10 +3,12 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInAnonymously,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+  linkWithCredential, linkWithPopup, signInWithPopup, signInWithCredential,
+  EmailAuthProvider, GoogleAuthProvider,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  getDatabase, ref, push, set, update, remove, onValue, onChildAdded, onChildRemoved,
-  query, orderByChild, limitToLast, onDisconnect, serverTimestamp,
+  getDatabase, ref, push, set, update, remove, get, onValue, onChildAdded, onChildRemoved,
+  query, orderByChild, equalTo, limitToLast, onDisconnect, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -36,6 +38,19 @@ let vibeSeen = null;
 const messagesById = new Map();
 const unsubs = [];
 let listening = false;
+
+// accounts & credits
+let currentUser = null;
+let settings = {};         // { creditsEnabled }
+let myBalance = 0;
+let myLog = [];
+let allUsers = {};         // admin only: registered members
+let allWallets = {};       // admin only
+let adminLog = [];         // admin only
+const userUnsubs = [];
+const adminUnsubs = [];
+const isMember = () => !!(currentUser && !currentUser.isAnonymous);
+const isDjAccount = () => !!(currentUser && currentUser.email && currentUser.email.endsWith('@' + DJ_EMAIL_DOMAIN));
 
 // ---------- helpers ----------
 function el(tag, cls, text) {
@@ -69,6 +84,10 @@ function friendlyError(e) {
   if (/too-many-requests/.test(code)) return 'Too many tries. Wait a minute and try again';
   if (/network/.test(code)) return 'Network problem. Check your internet';
   if (/PERMISSION_DENIED|permission/i.test(code)) return 'Not allowed (check the database rules in Firebase)';
+  if (/popup-closed-by-user|cancelled-popup-request/.test(code)) return 'Sign-in window was closed';
+  if (/popup-blocked/.test(code)) return 'Your browser blocked the sign-in window. Allow pop-ups and try again';
+  if (/unauthorized-domain/.test(code)) return 'Add this website to Firebase → Authentication → Settings → Authorized domains';
+  if (/credential-already-in-use/.test(code)) return 'That account is already used. Try "Sign in" instead';
   return 'Something went wrong: ' + code;
 }
 function djEmail(name) {
@@ -112,6 +131,8 @@ $('#joinForm').addEventListener('submit', (e) => {
   store.set('fr-profile', profile);
   updateRole();
   goOnline();
+  saveMemberProfile();
+  renderAccount();
   $('#joinScreen').hidden = true;
   $('#chatInput').focus();
   rerenderMessages();
@@ -138,9 +159,12 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.databaseURL) {
       return;
     }
     uid = user.uid;
+    currentUser = user;
     if (!listening) attachListeners();
     updateRole(true);
     if (me) goOnline();
+    attachUserListeners();
+    saveMemberProfile();
   });
 }
 
@@ -172,6 +196,12 @@ function attachListeners() {
   watch(ref(db, 'reactions'), (s) => { reactions = s.val() || {}; refreshAllReactions(); });
   watch(ref(db, 'djs'), (s) => { djs = s.val() || {}; updateRole(); renderDjList(); });
   watch(ref(db, 'admins'), (s) => { admins = s.val(); updateRole(); });
+  watch(ref(db, 'settings'), (s) => {
+    settings = s.val() || {};
+    document.body.classList.toggle('credits-on', !!settings.creditsEnabled);
+    renderAccount();
+    renderCreditsAdmin();
+  });
   watch(ref(db, 'vibes'), (s) => {
     const v = s.val() || {};
     if (vibeSeen) {
@@ -193,7 +223,7 @@ function goOnline() {
   const p = ref(db, `presence/${uid}`);
   onDisconnect(p).remove();
   onDisconnect(ref(db, `typing/${uid}`)).remove();
-  set(p, { nick: me.nick, name: me.name, avatar: me.avatar, dj: !!role, ts: serverTimestamp() })
+  set(p, { nick: me.nick, name: me.name, avatar: me.avatar, dj: !!role, member: isMember(), ts: serverTimestamp() })
     .catch((e) => console.warn('presence', e));
 }
 async function leavePresence() {
@@ -206,11 +236,14 @@ function updateRole(force) {
   const newRole = isAdmin ? 'admin' : djRec ? 'dj' : null;
   myDjName = djRec ? djRec.name : (me ? me.nick : 'Owner');
   if (newRole !== role || force) {
+    const wasAdmin = role === 'admin';
     role = newRole;
     document.body.classList.toggle('is-dj', !!role);
     if (me) goOnline();
+    if ((role === 'admin') !== wasAdmin || force) attachAdminListeners();
   }
   renderBooth();
+  renderAccount();
 }
 
 // ================= RADIO =================
@@ -333,6 +366,7 @@ function buildMessage(m) {
     const meta = el('div', 'meta');
     meta.append(el('span', 'nick', m.nick));
     if (m.dj) meta.append(el('span', 'djtag', '🎧 DJ'));
+    else if (m.member) meta.append(el('span', 'membertag', '✓'));
     meta.append(el('span', 'rname', m.name), el('span', 'time', fmtTime(m.ts)));
     const text = m.text || '';
     const bubble = el('div', 'bubble' + (emojiOnly(text) ? ' emoji-only' : ''), text);
@@ -389,7 +423,7 @@ $('#chatForm').addEventListener('submit', async (e) => {
   $('#pickerPop').hidden = true;
   try {
     await push(ref(db, 'messages'), {
-      type: 'chat', uid, nick: me.nick, name: me.name, avatar: me.avatar, dj: !!role, text, ts: serverTimestamp(),
+      type: 'chat', uid, nick: me.nick, name: me.name, avatar: me.avatar, dj: !!role, member: isMember(), text, ts: serverTimestamp(),
     });
     remove(ref(db, `typing/${uid}`)).catch(() => {});
   } catch (err) {
@@ -474,6 +508,7 @@ function renderOnline() {
     const top = el('div');
     top.append(el('b', '', u.nick));
     if (u.dj) { top.append(' '); top.append(el('span', 'djtag', '🎧 DJ')); }
+    else if (u.member) { top.append(' '); top.append(el('span', 'membertag', '✓ member')); }
     info.append(top, el('div', 'muted small', u.name));
     row.append(el('div', 'avatar', u.avatar), info);
     box.append(row);
@@ -742,3 +777,460 @@ $('#addDj').addEventListener('click', () => busy(async () => {
   }, `✅ DJ ${name} added`);
   if (ok) { $('#newDjName').value = ''; $('#newDjPin').value = ''; }
 }));
+
+// =====================================================================
+// ACCOUNTS (guest → Google / email), CREDITS, GIFTING, JAZZCASH REQUESTS
+// =====================================================================
+let myRequests = [];
+let buyReqs = [];          // admin only
+let lastPendingCount = null;
+
+function selectAvatar(a) {
+  chosenAvatar = a;
+  $$('#avatarGrid button').forEach((x) => x.classList.toggle('sel', x.textContent === a));
+}
+
+function attachUserListeners() {
+  userUnsubs.splice(0).forEach((off) => off());
+  myBalance = 0; myLog = []; myRequests = [];
+  renderAccount();
+  if (!isMember() || !db) return;
+  const myUid = uid;
+  let prev = null;
+  const w = (r, cb) => userUnsubs.push(onValue(r, cb, (e) => console.warn('user listener', e)));
+  w(ref(db, `wallets/${myUid}`), (s) => {
+    const bal = (s.val() && s.val().balance) || 0;
+    if (prev !== null && bal > prev && settings.creditsEnabled) toast(`🎁 You received ${bal - prev} credits!`);
+    prev = bal; myBalance = bal; renderAccount();
+  });
+  w(query(ref(db, 'creditLog'), orderByChild('uid'), equalTo(myUid)), (s) => {
+    myLog = [];
+    s.forEach((c) => { myLog.push(c.val()); });
+    myLog.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    renderAccount();
+  });
+  w(query(ref(db, 'buyRequests'), orderByChild('uid'), equalTo(myUid)), (s) => {
+    myRequests = [];
+    s.forEach((c) => { myRequests.push({ id: c.key, ...c.val() }); });
+    myRequests.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    renderAccount();
+  });
+  // Signed in on a new device? Fill the join form from the saved member profile.
+  if (!me) {
+    get(ref(db, `users/${myUid}`)).then((s) => {
+      const p = s.val();
+      if (p && !me) { $('#jName').value = p.name || ''; $('#jNick').value = p.nick || ''; if (p.avatar) selectAvatar(p.avatar); }
+    }).catch(() => {});
+  }
+}
+
+function saveMemberProfile() {
+  if (!isMember() || isDjAccount() || !me || !db) return;
+  const provider = (currentUser.providerData[0] && currentUser.providerData[0].providerId) || 'password';
+  set(ref(db, `users/${uid}`), {
+    nick: me.nick, name: me.name, avatar: me.avatar,
+    email: (currentUser.email || '').slice(0, 100), provider: provider.slice(0, 20), ts: serverTimestamp(),
+  }).catch((e) => console.warn('profile', e));
+}
+
+async function afterLink(user) {
+  await user.getIdToken(true);                 // refresh so the database sees the new sign-in
+  await new Promise((r) => setTimeout(r, 600));
+  currentUser = auth.currentUser;
+  updateRole(true);
+  attachUserListeners();
+  saveMemberProfile();
+  toast('✅ Signed in! Your nickname is saved to your account.');
+}
+
+const fmtDate = (ts) => (typeof ts === 'number' ? new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
+
+function renderAccount() {
+  const member = isMember();
+  $('#openAccount').textContent = member ? `👤 ${me ? me.nick : 'Account'}` : '👤 Sign in';
+  $('#accGuest').hidden = member;
+  $('#accMember').hidden = !member;
+  const pill = $('#creditPill');
+  pill.hidden = !member;
+  pill.textContent = `🪙 ${myBalance}`;
+  if (!member) return;
+  $('#accWho').textContent = isDjAccount() ? `${myDjName} (DJ account)` : (currentUser.email || (me && me.nick) || 'Member');
+  $('#accChip').textContent = role === 'admin' ? '👑 OWNER' : role === 'dj' ? '🎧 DJ' : '✓ MEMBER';
+  $('#balance').textContent = myBalance;
+
+  const hist = $('#history');
+  hist.textContent = '';
+  if (!myLog.length) hist.append(el('div', 'muted small', 'No credit activity yet.'));
+  myLog.slice(0, 30).forEach((l) => {
+    const row = el('div', 'log-row');
+    const left = el('div');
+    left.append(el('div', '', l.reason || (l.type === 'purchase' ? 'Purchase' : 'Gift')), el('div', 'muted small', fmtDate(l.ts)));
+    row.append(left, el('span', 'amt ' + (l.amount >= 0 ? 'plus' : 'minus'), `${l.amount >= 0 ? '+' : ''}${l.amount}`));
+    hist.append(row);
+  });
+
+  // JazzCash buy box
+  const buyOn = !!(settings.creditsEnabled && settings.buyEnabled && settings.jcNumber);
+  $('#buyBox').hidden = !buyOn || isDjAccount();
+  if (buyOn) {
+    $('#jcNumber').textContent = settings.jcNumber;
+    $('#jcName').textContent = settings.jcName ? `(${settings.jcName})` : '';
+    $('#jcRate').textContent = `Rs 100 = ${settings.jcRate || 100} credits`;
+    updateEstimate();
+    const box = $('#myRequests');
+    box.textContent = '';
+    if (!myRequests.length) box.append(el('div', 'muted small', 'No requests yet.'));
+    myRequests.forEach((r) => {
+      const item = el('div', 'req');
+      const top = el('div', 'row');
+      top.style.justifyContent = 'space-between';
+      top.append(el('b', '', `Rs ${r.amountRs} → ${r.credits} 🪙`), el('span', 'status ' + r.status, r.status));
+      item.append(top, el('div', 'muted small', `TID ${r.tid} · ${fmtDate(r.ts)}`));
+      if (r.note) item.append(el('div', 'small', `Admin: ${r.note}`));
+      box.append(item);
+    });
+  }
+}
+
+// ---------- account drawer ----------
+$('#openAccount').addEventListener('click', () => { $('#account').hidden = false; renderAccount(); });
+$('#creditPill').addEventListener('click', () => { $('#account').hidden = false; renderAccount(); });
+$('#closeAccount').addEventListener('click', () => { $('#account').hidden = true; });
+$('#account').addEventListener('click', (e) => { if (e.target.id === 'account') $('#account').hidden = true; });
+
+$('#googleBtn').addEventListener('click', () => busy(async () => {
+  if (!auth) return;
+  $('#accErr').textContent = '';
+  const provider = new GoogleAuthProvider();
+  try {
+    if (currentUser && currentUser.isAnonymous) {
+      try {
+        const r = await linkWithPopup(currentUser, provider);   // keeps the same chat identity
+        await afterLink(r.user);
+        return;
+      } catch (e) {
+        if (e.code !== 'auth/credential-already-in-use') throw e;
+        const cred = GoogleAuthProvider.credentialFromError(e); // already has an account: switch to it
+        await leavePresence();
+        await signInWithCredential(auth, cred);
+        toast('✅ Welcome back!');
+        return;
+      }
+    }
+    await leavePresence();
+    await signInWithPopup(auth, provider);
+    toast('✅ Signed in');
+  } catch (e) {
+    $('#accErr').textContent = friendlyError(e);
+    goOnline();
+  }
+}));
+
+$('#emailForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const mode = (e.submitter && e.submitter.dataset.mode) || 'signin';
+  busy(async () => {
+    if (!auth) return;
+    const email = $('#accEmail').value.trim();
+    const pass = $('#accPass').value;
+    $('#accErr').textContent = '';
+    try {
+      if (mode === 'create') {
+        if (currentUser && currentUser.isAnonymous) {
+          const r = await linkWithCredential(currentUser, EmailAuthProvider.credential(email, pass));
+          await afterLink(r.user);
+        } else {
+          await leavePresence();
+          await createUserWithEmailAndPassword(auth, email, pass);
+          toast('✅ Account created');
+        }
+      } else {
+        await leavePresence();
+        await signInWithEmailAndPassword(auth, email, pass);
+        toast('✅ Welcome back!');
+      }
+      $('#accPass').value = '';
+    } catch (err) {
+      $('#accErr').textContent = /email-already-in-use|credential-already-in-use/.test(err.code || '')
+        ? 'That email already has an account. Tap "Sign in" instead.' : friendlyError(err);
+      goOnline();
+    }
+  });
+});
+
+$('#signOutBtn').addEventListener('click', () => busy(async () => {
+  await leavePresence();
+  try { await signOut(auth); } catch { /* ignore */ }
+  $('#account').hidden = true;
+  toast('Signed out. You are a guest now.');
+}));
+
+// ---------- buying credits (manual JazzCash: pay, upload screenshot, admin approves) ----------
+function updateEstimate() {
+  const rs = Math.floor(+$('#buyAmount').value || 0);
+  const credits = Math.floor(rs * (settings.jcRate || 100) / 100);
+  $('#buyEstimate').textContent = rs > 0 ? `You will get ${credits} credits after approval` : '';
+  return credits;
+}
+$('#buyAmount').addEventListener('input', updateEstimate);
+
+function compressImage(file, maxSize, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image')); };
+    img.src = url;
+  });
+}
+let shotData = null;
+$('#buyShot').addEventListener('change', async (e) => {
+  shotData = null;
+  $('#buyPreview').hidden = true;
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    shotData = await compressImage(f, 1000, 0.7);
+    if (shotData.length > 380000) shotData = await compressImage(f, 700, 0.5);
+    if (shotData.length > 380000) throw new Error('Screenshot is too large. Try cropping it');
+    $('#buyPreview').src = shotData;
+    $('#buyPreview').hidden = false;
+    $('#buyErr').textContent = '';
+  } catch (err) {
+    shotData = null;
+    $('#buyErr').textContent = err.message;
+  }
+});
+
+$('#buyForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  busy(async () => {
+    const err = $('#buyErr');
+    if (!me) { err.textContent = 'Join the chat first (name + nickname)'; return; }
+    const amountRs = Math.floor(+$('#buyAmount').value || 0);
+    const tid = clean($('#buyTid').value, 40);
+    const sender = clean($('#buySender').value, 30);
+    const credits = updateEstimate();
+    if (amountRs < 1 || !tid || !sender) { err.textContent = 'Please fill every field'; return; }
+    if (!shotData) { err.textContent = 'Please add the payment screenshot'; return; }
+    if (myRequests.filter((r) => r.status === 'pending').length >= 3) { err.textContent = 'You already have 3 requests waiting. Please wait for the admin'; return; }
+    try {
+      const id = push(ref(db, 'buyRequests')).key;
+      await update(ref(db), {
+        [`buyShots/${id}`]: { uid, data: shotData },
+        [`buyRequests/${id}`]: {
+          uid, nick: me.nick, email: (currentUser.email || '').slice(0, 100), amountRs, credits, tid, sender,
+          status: 'pending', ts: serverTimestamp(),
+        },
+      });
+      e.target.reset();
+      shotData = null;
+      $('#buyPreview').hidden = true;
+      $('#buyEstimate').textContent = '';
+      err.textContent = '';
+      toast('💳 Sent! The admin will check your payment and add your credits.');
+    } catch (x) {
+      err.textContent = friendlyError(x);
+    }
+  });
+});
+
+// ---------- owner: credits admin ----------
+function attachAdminListeners() {
+  adminUnsubs.splice(0).forEach((off) => off());
+  allUsers = {}; allWallets = {}; adminLog = []; buyReqs = []; lastPendingCount = null;
+  if (role !== 'admin' || !db) { renderCreditsAdmin(); return; }
+  const w = (r, cb) => adminUnsubs.push(onValue(r, cb, (e) => console.warn('admin listener', e)));
+  w(ref(db, 'users'), (s) => { allUsers = s.val() || {}; renderCreditsAdmin(); });
+  w(ref(db, 'wallets'), (s) => { allWallets = s.val() || {}; renderCreditsAdmin(); });
+  w(query(ref(db, 'creditLog'), orderByChild('ts'), limitToLast(25)), (s) => {
+    adminLog = [];
+    s.forEach((c) => { adminLog.push(c.val()); });
+    adminLog.reverse();
+    renderCreditsAdmin();
+  });
+  w(query(ref(db, 'buyRequests'), orderByChild('ts'), limitToLast(100)), (s) => {
+    buyReqs = [];
+    s.forEach((c) => { buyReqs.push({ id: c.key, ...c.val() }); });
+    buyReqs.reverse();
+    const pending = buyReqs.filter((r) => r.status === 'pending').length;
+    if (lastPendingCount !== null && pending > lastPendingCount) toast('💳 New credit purchase request in the DJ Booth');
+    lastPendingCount = pending;
+    renderCreditsAdmin();
+  });
+}
+
+function recipientLabel(id) {
+  if (djs[id]) return `🎧 ${djs[id].name}`;
+  const u = allUsers[id];
+  return u ? `${u.avatar || ''} ${u.nick}${u.email ? ' · ' + u.email : ''}` : id.slice(0, 8);
+}
+
+function renderCreditsAdmin() {
+  if (role !== 'admin') return;
+  const on = !!settings.creditsEnabled;
+  $('#creditsToggle').checked = on;
+  $('#creditsChip').textContent = on ? 'VISIBLE' : 'HIDDEN';
+  $('#creditsChip').classList.toggle('on', on);
+  $('#creditsState').textContent = on
+    ? 'Everyone can now see their credits.'
+    : 'Credits are hidden from everyone except you. You can still gift credits, and they will appear when you switch this on.';
+  const buyOn = !!settings.buyEnabled;
+  $('#buyToggle').checked = buyOn;
+  $('#buyChip').textContent = buyOn && on ? 'VISIBLE' : 'HIDDEN';
+  $('#buyChip').classList.toggle('on', buyOn && on);
+  if (document.activeElement !== $('#jcNumberIn')) $('#jcNumberIn').value = settings.jcNumber || '';
+  if (document.activeElement !== $('#jcNameIn')) $('#jcNameIn').value = settings.jcName || '';
+  if (document.activeElement !== $('#jcRateIn')) $('#jcRateIn').value = settings.jcRate || '';
+
+  // recipients: DJs + signed-in members
+  const sel = $('#giftTo');
+  const keep = sel.value;
+  sel.textContent = '';
+  const ids = [...new Set([...Object.keys(djs), ...Object.keys(allUsers)])];
+  if (!ids.length) {
+    const o = el('option', '', 'No DJs or signed-in members yet');
+    o.value = '';
+    sel.append(o);
+  }
+  ids.sort((a, b) => recipientLabel(a).localeCompare(recipientLabel(b))).forEach((id) => {
+    const bal = (allWallets[id] && allWallets[id].balance) || 0;
+    const o = el('option', '', `${recipientLabel(id)}  (🪙 ${bal})`);
+    o.value = id;
+    sel.append(o);
+  });
+  if (keep && ids.includes(keep)) sel.value = keep;
+
+  const log = $('#giftLog');
+  log.textContent = '';
+  if (!adminLog.length) log.append(el('div', 'muted small', 'Nothing yet.'));
+  adminLog.forEach((l) => {
+    const row = el('div', 'log-row');
+    const left = el('div');
+    left.append(el('div', '', `${recipientLabel(l.uid)}: ${l.reason || l.type}`), el('div', 'muted small', fmtDate(l.ts)));
+    row.append(left, el('span', 'amt ' + (l.amount >= 0 ? 'plus' : 'minus'), `${l.amount >= 0 ? '+' : ''}${l.amount}`));
+    log.append(row);
+  });
+
+  renderBuyAdmin();
+}
+
+function renderBuyAdmin() {
+  const box = $('#buyAdmin');
+  box.textContent = '';
+  if (!buyReqs.length) { box.append(el('div', 'muted small', 'No purchase requests yet.')); return; }
+  const tidCount = {};
+  buyReqs.forEach((r) => { const k = String(r.tid).toLowerCase(); tidCount[k] = (tidCount[k] || 0) + 1; });
+  const ordered = [...buyReqs.filter((r) => r.status === 'pending'), ...buyReqs.filter((r) => r.status !== 'pending').slice(0, 15)];
+  ordered.forEach((r) => {
+    const item = el('div', 'req');
+    const top = el('div', 'row');
+    top.style.justifyContent = 'space-between';
+    top.append(el('b', '', `${r.nick}: Rs ${r.amountRs}`), el('span', 'status ' + r.status, r.status));
+    item.append(top);
+    item.append(el('div', 'small', `TID: ${r.tid} · From: ${r.sender}`));
+    item.append(el('div', 'muted small', `${r.email || ''} · ${fmtDate(r.ts)}`));
+    if (tidCount[String(r.tid).toLowerCase()] > 1) item.append(el('div', 'warn', '⚠️ This TID was used in another request too. Check carefully!'));
+    const view = el('button', 'link', '📷 View screenshot');
+    view.type = 'button';
+    view.onclick = async () => {
+      try {
+        const s = await get(ref(db, `buyShots/${r.id}`));
+        const d = s.val();
+        if (!d || !d.data) { toast('Screenshot not found'); return; }
+        $('#imgModalImg').src = d.data;
+        $('#imgModal').hidden = false;
+      } catch (e) { toast(friendlyError(e)); }
+    };
+    item.append(view);
+    if (r.status === 'pending') {
+      const row = el('div', 'row');
+      const amt = el('input');
+      amt.type = 'number'; amt.min = '1'; amt.value = r.credits; amt.title = 'Credits to give';
+      const ok = el('button', 'btn primary', '✓ Approve');
+      ok.type = 'button';
+      ok.onclick = () => busy(async () => {
+        const credits = Math.floor(+amt.value || 0);
+        if (credits < 1) { toast('Enter how many credits to give'); return; }
+        if (!confirm(`Did you receive Rs ${r.amountRs} in JazzCash (TID ${r.tid})?\n\nApprove and give ${credits} credits to ${r.nick}?`)) return;
+        ok.disabled = true;
+        await boothCall(async () => {
+          await changeCredits(r.uid, credits, `JazzCash purchase Rs ${r.amountRs} (TID ${r.tid})`.slice(0, 100), 'purchase');
+          await update(ref(db, `buyRequests/${r.id}`), { status: 'approved', credits, decidedTs: serverTimestamp() });
+        }, `✅ ${credits} credits sent to ${r.nick}`);
+      });
+      const no = el('button', 'btn', '✕ Reject');
+      no.type = 'button';
+      no.onclick = () => {
+        const note = prompt('Reason for rejecting (the buyer will see this):', 'Payment not received');
+        if (note === null) return;
+        boothCall(() => update(ref(db, `buyRequests/${r.id}`), {
+          status: 'rejected', note: clean(note, 120), decidedTs: serverTimestamp(),
+        }), 'Request rejected');
+      };
+      row.append(el('span', 'small', 'Credits:'), amt, ok, no);
+      item.append(row);
+    }
+    box.append(item);
+  });
+}
+$('#imgModalClose').addEventListener('click', () => { $('#imgModal').hidden = true; });
+$('#imgModal').addEventListener('click', (e) => { if (e.target.id === 'imgModal') $('#imgModal').hidden = true; });
+
+async function changeCredits(targetUid, amount, reason, type) {
+  const res = await runTransaction(ref(db, `wallets/${targetUid}`), (cur) => {
+    const bal = ((cur && cur.balance) || 0) + amount;
+    if (bal < 0) return undefined; // abort: would go below zero
+    return { balance: bal, updated: Date.now() };
+  });
+  if (!res.committed) throw new Error('They do not have that many credits to remove');
+  await push(ref(db, 'creditLog'), {
+    uid: targetUid, amount, reason: reason || (amount >= 0 ? 'Gift from admin' : 'Removed by admin'),
+    type, by: myDjName.slice(0, 30), ts: serverTimestamp(),
+  });
+}
+
+$('#creditsToggle').addEventListener('change', (e) => {
+  const on = e.target.checked;
+  if (on && !confirm('Show credits to EVERYONE now?')) { e.target.checked = false; return; }
+  boothCall(() => set(ref(db, 'settings/creditsEnabled'), on), on ? '🪙 Credits are now visible' : 'Credits hidden');
+});
+$('#buyToggle').addEventListener('change', (e) => {
+  const on = e.target.checked;
+  if (on && !settings.jcNumber) { toast('Save your JazzCash number first'); e.target.checked = false; return; }
+  boothCall(() => set(ref(db, 'settings/buyEnabled'), on), on ? '💳 Buying is on' : 'Buying hidden');
+});
+$('#jcSave').addEventListener('click', () => boothCall(() => {
+  const rate = Math.floor(+$('#jcRateIn').value || 100);
+  return update(ref(db, 'settings'), {
+    jcNumber: clean($('#jcNumberIn').value, 20), jcName: clean($('#jcNameIn').value, 40), jcRate: Math.min(100000, Math.max(1, rate)),
+  });
+}, '💳 JazzCash details saved'));
+
+async function giftOrTake(sign) {
+  const target = $('#giftTo').value;
+  const amount = Math.floor(+$('#giftAmount').value || 0);
+  const reason = clean($('#giftReason').value, 100);
+  if (!target) { $('#boothErr').textContent = 'Pick who to gift'; return; }
+  if (amount < 1) { $('#boothErr').textContent = 'Enter an amount'; return; }
+  const ok = await boothCall(() => changeCredits(target, sign * amount, reason, sign > 0 ? 'gift' : 'remove'),
+    sign > 0 ? `🎁 Gifted ${amount} credits` : `Removed ${amount} credits`);
+  if (ok) {
+    if (sign > 0 && $('#giftAnnounce').checked && settings.creditsEnabled) {
+      const who = djs[target] ? `DJ ${djs[target].name}` : ((allUsers[target] && allUsers[target].nick) || 'a member');
+      systemMsg(`🎁 ${myDjName} gifted ${amount} credits to ${who}!${reason ? ' ' + reason : ''}`.slice(0, 500)).catch(() => {});
+    }
+    $('#giftAmount').value = '';
+    $('#giftReason').value = '';
+  }
+}
+$('#giftBtn').addEventListener('click', () => busy(() => giftOrTake(1)));
+$('#takeBtn').addEventListener('click', () => busy(() => giftOrTake(-1)));

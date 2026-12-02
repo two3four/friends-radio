@@ -18,8 +18,9 @@ Everything below is free. Total setup time is about 20 minutes.
 3. Left menu **Build → Realtime Database → Create Database** → pick the location nearest you → **Start in locked mode** → Enable.
 4. Open the **Rules** tab, delete everything there, paste the whole content of [`database.rules.json`](database.rules.json), and click **Publish**.
 5. Left menu **Build → Authentication → Get started → Sign-in method**, then turn on:
-   - **Anonymous** (lets listeners chat without making an account)
-   - **Email/Password** (for you and your DJs)
+   - **Anonymous** (lets guests chat without making an account)
+   - **Email/Password** (for you, your DJs, and members)
+   - **Google** (members can sign in with one tap. Pick your email as the support email → Save)
 6. Click ⚙️ **Project settings** → scroll to **Your apps** → click the **`</>`** (Web) icon → name it `friends-radio` → **Register app**.
 7. Copy the `firebaseConfig = { ... }` block it shows and paste it into [`public/firebase-config.js`](public/firebase-config.js), replacing `null`.
    Make sure it has a `databaseURL` line. If it doesn't, copy the URL from the top of the Realtime Database page.
@@ -45,7 +46,8 @@ Everything below is free. Total setup time is about 20 minutes.
 2. **Add New → Project** → **Import** your `friends-radio` repo.
 3. Framework preset: **Other**. Leave everything else as it is → **Deploy**.
 4. You get a link like `https://friends-radio.vercel.app`. That's your app! 🎉
-5. From now on, every `git push` updates the site automatically.
+5. **Needed for Google sign-in:** in Firebase → **Authentication → Settings → Authorized domains → Add domain**, add `friends-radio.vercel.app` (your exact Vercel domain, without `https://`).
+6. From now on, every `git push` updates the site automatically.
 
 ## Step 4: Become the owner and add DJs
 
@@ -54,6 +56,30 @@ Everything below is free. Total setup time is about 20 minutes.
    ⚠️ The first person to do this becomes the owner, so do it right away, before you share the link.
 3. In the booth → **Manage DJs / RJs** → add each DJ with a **name + password (6+ characters)**. Send them their name and password privately. They log in to the DJ Booth with them.
 4. Next time, you (the owner) log in to the booth with **your email + password**.
+
+---
+
+## Accounts, credits & JazzCash (hidden until you switch them on)
+
+**Accounts**
+- **Guests:** anyone can chat with just a name + nickname.
+- **Members:** tap **👤 Sign in** → **Continue with Google** or **email + password**. A guest who signs in keeps the same nickname, and gets a ✓ next to their name.
+- Phone-number sign-in shows as "coming soon". Firebase charges per SMS for it, so it's left off for now.
+
+**Credits** (owner only: DJ Booth → 🪙 Credits)
+- **Show credits to everyone** is **off** by default. While it's off, nobody but you sees anything about credits.
+- **Gift credits:** pick a DJ/RJ or a signed-in member, enter an amount and a reason → 🎁 Gift. **➖ Remove** takes credits back. Every change is saved in *Recent credit activity* and in the person's own history.
+- You can gift credits while they're hidden. They'll show up when you switch credits on.
+- Only you (the owner) can change balances. The database rules block everyone else.
+
+**Buying credits with your JazzCash** (owner only: DJ Booth → 💳 JazzCash purchases)
+1. Enter your JazzCash number, the account name buyers will see, and the rate (credits per Rs 100) → **Save**.
+2. Switch on **Show "Buy credits"**. This only works while credits are shown.
+3. A member sends money to your JazzCash, then fills the form in **👤 My Account**: amount, **TID** (transaction ID), their number, and a **screenshot**.
+4. You get a pop-up "New credit purchase request". In the DJ Booth: **📷 View screenshot** → check your JazzCash app received it → **✓ Approve** (you can change the credit amount) or **✕ Reject** with a reason. The buyer sees the result straight away.
+5. ⚠️ If the same TID shows up in two requests, the app warns you. Someone may be reusing a screenshot.
+
+> Always check the payment arrived in **your JazzCash app** before approving. Screenshots can be faked.
 
 ---
 

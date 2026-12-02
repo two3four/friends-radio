@@ -30,6 +30,8 @@
   <div class="logo"><span class="logo-icon">📻</span> <b id="stationName">FRIENDS RADIO</b></div>
   <div class="top-right">
     <span class="pill" id="listenerCount">👥 0 online</span>
+    <button class="pill coin-pill credits-only" id="creditPill" type="button" hidden>🪙 0</button>
+    <button class="btn" id="openAccount" type="button">👤 Sign in</button>
     <button class="btn dj-btn" id="openBooth" type="button">🎧 DJ Booth</button>
   </div>
 </header>
@@ -158,6 +160,34 @@
 
       <div id="adminOnly" hidden>
         <div class="panel">
+          <h4>🪙 Credits <span class="chip" id="creditsChip">HIDDEN</span></h4>
+          <label class="switch-row"><input type="checkbox" id="creditsToggle"> Show credits to everyone</label>
+          <p class="muted small" id="creditsState"></p>
+          <select id="giftTo" aria-label="Gift credits to"></select>
+          <div class="row">
+            <input id="giftAmount" type="number" min="1" max="1000000" step="1" placeholder="Amount">
+            <input id="giftReason" maxlength="100" placeholder="Reason (e.g. Best RJ of the week)">
+          </div>
+          <label class="switch-row"><input type="checkbox" id="giftAnnounce" checked> Announce gift in chat (only when credits are shown)</label>
+          <div class="row">
+            <button class="btn primary" id="giftBtn" type="button">🎁 Gift credits</button>
+            <button class="btn" id="takeBtn" type="button">➖ Remove</button>
+          </div>
+          <p class="muted small">You can gift signed-in members and DJs/RJs. Guests must sign in first.</p>
+          <h4>Recent credit activity</h4>
+          <div id="giftLog"></div>
+        </div>
+        <div class="panel">
+          <h4>💳 JazzCash purchases <span class="chip" id="buyChip">HIDDEN</span></h4>
+          <label class="switch-row"><input type="checkbox" id="buyToggle"> Show "Buy credits" to members (only works while credits are shown)</label>
+          <input id="jcNumberIn" maxlength="20" placeholder="Your JazzCash number (e.g. 03xx-xxxxxxx)">
+          <input id="jcNameIn" maxlength="40" placeholder="Account name buyers will see">
+          <input id="jcRateIn" type="number" min="1" max="100000" step="1" placeholder="Credits for every Rs 100 (e.g. 100)">
+          <button class="btn" id="jcSave" type="button">Save JazzCash details</button>
+          <h4>Purchase requests</h4>
+          <div id="buyAdmin"></div>
+        </div>
+        <div class="panel">
           <h4>📡 Station Settings</h4>
           <input id="stName" maxlength="40" placeholder="Station name">
           <input id="stUrl" maxlength="300" placeholder="Stream URL (from Zeno.FM / Icecast)">
@@ -181,6 +211,65 @@
   </div>
 </div>
 
+<!-- ============ ACCOUNT DRAWER ============ -->
+<div id="account" class="drawer" hidden>
+  <div class="drawer-inner">
+    <div class="drawer-head">
+      <h2>👤 My Account</h2>
+      <button class="icon-btn" id="closeAccount" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div id="accGuest">
+      <p class="muted">You're chatting as a <b>guest</b>. Sign in to keep your nickname on any device<span class="credits-only">, collect credits and receive gifts 🎁</span>.</p>
+      <button class="btn google wide" id="googleBtn" type="button"><span class="g">G</span> Continue with Google</button>
+      <div class="or"><span>or use email</span></div>
+      <form id="emailForm" class="stack">
+        <input id="accEmail" type="email" placeholder="Email" required autocomplete="email">
+        <input id="accPass" type="password" placeholder="Password (6+ characters)" minlength="6" required autocomplete="current-password">
+        <div class="row">
+          <button class="btn primary" type="submit" data-mode="create" style="flex:1">Create account</button>
+          <button class="btn" type="submit" data-mode="signin" style="flex:1">Sign in</button>
+        </div>
+      </form>
+      <button class="btn wide" type="button" disabled style="margin-top:8px">📱 Phone number (coming soon)</button>
+      <div class="err" id="accErr"></div>
+    </div>
+
+    <div id="accMember" hidden>
+      <div class="who">Signed in as <b id="accWho"></b> <span class="chip" id="accChip">✓ MEMBER</span></div>
+      <div class="panel credits-only">
+        <h4>🪙 My Credits</h4>
+        <div class="balance" id="balance">0</div>
+        <h4>History</h4>
+        <div id="history"></div>
+      </div>
+      <div class="panel credits-only" id="buyBox" hidden>
+        <h4>💳 Buy credits with JazzCash</h4>
+        <ol class="steps">
+          <li>Send money by JazzCash to <b id="jcNumber"></b> <span class="muted" id="jcName"></span></li>
+          <li>Take a screenshot of the payment confirmation</li>
+          <li>Fill this form. The admin checks it and adds your credits</li>
+        </ol>
+        <div class="rate" id="jcRate"></div>
+        <form id="buyForm" class="stack">
+          <input id="buyAmount" type="number" min="1" max="1000000" step="1" placeholder="Amount sent (Rs)" required>
+          <div class="muted small" id="buyEstimate"></div>
+          <input id="buyTid" maxlength="40" placeholder="JazzCash Transaction ID (TID)" required>
+          <input id="buySender" maxlength="30" placeholder="Your JazzCash number or account name" required>
+          <label class="file-label">📷 Payment screenshot <input id="buyShot" type="file" accept="image/*" required></label>
+          <img id="buyPreview" class="shot-preview" alt="" hidden>
+          <button class="btn primary wide" type="submit">Send for approval</button>
+          <div class="err" id="buyErr"></div>
+        </form>
+        <h4>My requests</h4>
+        <div id="myRequests"></div>
+      </div>
+      <button class="btn wide" id="signOutBtn" type="button" style="margin-top:12px">Sign out (back to guest)</button>
+    </div>
+  </div>
+</div>
+
+<div id="imgModal" class="img-modal" hidden><img id="imgModalImg" alt="Payment screenshot"><button class="btn" id="imgModalClose" type="button">Close</button></div>
 <div id="reactBar" class="react-bar" hidden></div>
 <div id="vibeLayer" class="vibe-layer" aria-hidden="true"></div>
 <div id="toast" class="toast" hidden></div>
