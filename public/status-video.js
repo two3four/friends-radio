@@ -178,15 +178,25 @@ function finish() {
   $('#svProgress').hidden = true;
   $('#svDone').hidden = false;
   $('#svHint').textContent = (canShare
-    ? 'Tap “Share to WhatsApp”, pick WhatsApp, then “My status”.'
-    : 'Download it, then open WhatsApp → Status → ➕ and pick this video.')
+    ? 'Tap “Share to WhatsApp”, pick WhatsApp, then “My status”. The app link goes with it — if it is missing, just paste: it is copied for you.'
+    : 'Download it, then open WhatsApp → Status → ➕ and pick this video. The app link is copied — paste it as the caption.')
     + (ext === 'webm' ? ' (This browser saved a .webm file — if WhatsApp refuses it, record again in Chrome on Android or Safari on iPhone.)' : '');
 }
 
+const appLink = () => location.origin + '/';
+const caption = () => `💌 ${ded.from} dedicated "${ded.song}" to ${ded.to} on ${opts.stationName}! 🎧 Listen live and dedicate a song to your friends: ${appLink()}`;
+function copyCaption() {
+  try { navigator.clipboard.writeText(caption()).catch(() => {}); } catch {}
+}
+$('#svDownload').addEventListener('click', () => {
+  copyCaption();
+  opts.toast('🔗 App link copied — paste it as the caption on WhatsApp');
+});
 $('#svShare').addEventListener('click', async () => {
   if (!resultFile) return;
   try {
-    await navigator.share({ files: [resultFile], title: 'Song dedication 💌', text: `🎵 ${ded.song} — from ${ded.from} to ${ded.to} on ${opts.stationName}` });
+    copyCaption();     // some apps drop the text when sharing a video, so it is also on the clipboard to paste
+    await navigator.share({ files: [resultFile], title: 'Song dedication 💌', text: caption() });
   } catch (e) { if (e && e.name !== 'AbortError') opts.toast('Could not open sharing — use Download instead'); }
 });
 $('#svAgain').addEventListener('click', () => {
@@ -652,7 +662,7 @@ function draw(t, thumb = false) {
 
   // footer
   ctx.fillStyle = tp.footInk || tp.ink; font(26, 800); shadow(tp.text);
-  center('🎧 Tune in: ' + location.host, H - 58);
+  center('🎧 Listen & dedicate: ' + location.host, H - 58);
   shadow(null);
   if (recording && !thumb) {
     const p = Math.min(1, (performance.now() - recStart) / (lenSec * 1000));
