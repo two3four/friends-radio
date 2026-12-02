@@ -1,0 +1,132 @@
+{
+  "rules": {
+    "admins": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && $uid == auth.uid && !root.child('admins').exists() && auth.token.firebase.sign_in_provider == 'password'",
+        ".validate": "newData.val() == true"
+      }
+    },
+
+    "djs": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+        ".validate": "newData.hasChildren(['name', 'login'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+        "login": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "station": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+      "streamUrl": { ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val() == '' || newData.val().beginsWith('http'))" },
+      "$other": { ".validate": false }
+    },
+
+    "onAir": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+      "live": { ".validate": "newData.isBoolean()" },
+      "djName": { ".validate": "newData.isString() && newData.val().length <= 30" },
+      "showName": { ".validate": "newData.isString() && newData.val().length <= 60" },
+      "nowPlaying": { ".validate": "newData.isString() && newData.val().length <= 120" },
+      "ts": { ".validate": "newData.isNumber()" },
+      "$other": { ".validate": false }
+    },
+
+    "messages": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".indexOn": ["ts"],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && (newData.child('type').val() == 'chat' || newData.child('type').val() == 'dedication')) || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['uid', 'type', 'ts'])",
+        "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "type": { ".validate": "newData.isString() && newData.val().matches(/^(chat|dedication|announce|system)$/)" },
+        "ts": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "nick": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "avatar": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+        "song": { ".validate": "newData.isString() && newData.val().length <= 80" },
+        "artist": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "to": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "message": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "djName": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "dedicationId": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "dj": { ".validate": "newData.val() == false || (newData.val() == true && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists()))" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "reactions": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      "$msgId": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        "$emoji": {
+          "$uid": {
+            ".write": "auth != null && $uid == auth.uid",
+            ".validate": "newData.isString() && newData.val().length <= 20 && $emoji.length <= 16"
+          }
+        }
+      }
+    },
+
+    "dedications": {
+      ".read": "auth != null",
+      ".indexOn": ["ts"],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending') || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['uid', 'from', 'song', 'to', 'status', 'ts'])",
+        "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "from": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "avatar": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "song": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "artist": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "to": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "message": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "status": { ".validate": "newData.isString() && newData.val().matches(/^(pending|playing|played|skipped)$/)" },
+        "ts": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && $uid == auth.uid",
+        ".validate": "newData.hasChildren(['nick', 'name', 'avatar'])",
+        "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "avatar": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "dj": { ".validate": "newData.val() == false || (newData.val() == true && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists()))" },
+        "ts": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "typing": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && $uid == auth.uid",
+        ".validate": "newData.isNumber()"
+      }
+    },
+
+    "vibes": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && $uid == auth.uid",
+        ".validate": "newData.hasChildren(['emoji', 'ts'])",
+        "emoji": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "ts": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
