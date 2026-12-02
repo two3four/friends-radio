@@ -145,6 +145,7 @@ function joinWith(profile) {
   $('#joinScreen').hidden = true;
   $('#chatInput').focus();
   rerenderMessages();
+  renderSpotlight();
   return '';
 }
 
@@ -195,8 +196,8 @@ function attachListeners() {
     if (s.val()) { if (me) goOnline(); }
     else if (me) toast('Connection lost… reconnecting 🔄');
   });
-  watch(ref(db, 'station'), (s) => { state.station = s.val() || {}; renderRadio(); });
-  watch(ref(db, 'onAir'), (s) => { state.onAir = s.val() || {}; renderRadio(); });
+  watch(ref(db, 'station'), (s) => { state.station = s.val() || {}; loadedRadio.station = true; renderRadio(); bootRadio(); });
+  watch(ref(db, 'onAir'), (s) => { state.onAir = s.val() || {}; loadedRadio.onAir = true; renderRadio(); bootRadio(); });
   watch(ref(db, 'presence'), (s) => { presence = s.val() || {}; renderOnline(); });
   watch(ref(db, 'typing'), (s) => { typingData = s.val() || {}; renderTyping(); setTimeout(renderTyping, 4200); });
   watch(query(ref(db, 'dedications'), orderByChild('ts'), limitToLast(100)), (s) => {
@@ -271,6 +272,32 @@ function ourUrl() { const oa = state.onAir || {}, st = state.station || {}; retu
 function sourceUrl() { const u = ourUrl(); return u && !(ourFailAt && failedUrl === u) ? u : FM.url; }
 const onFM = () => playingUrl === FM.url;
 
+// The radio starts by itself when the app opens. Browsers only allow sound after the first tap,
+// so if it is blocked we start on the first tap anywhere (joining counts). Pausing is remembered.
+const loadedRadio = { station: false, onAir: false };
+let booted = false, tapArmed = false;
+const radioOff = () => { try { return localStorage.getItem('fr-radio-off') === '1'; } catch { return false; } };
+const setRadioOff = (v) => { try { v ? localStorage.setItem('fr-radio-off', '1') : localStorage.removeItem('fr-radio-off'); } catch {} };
+function bootRadio() {
+  if (booted || !loadedRadio.station || !loadedRadio.onAir) return;
+  booted = true;
+  if (!radioOff()) { wantPlay = true; retryN = 0; startAudio(); renderRadio(); }
+}
+function armTapToStart() {
+  if (tapArmed) return;
+  tapArmed = true;
+  $('#playerHint').textContent = '👆 Tap anywhere to start the radio';
+  const go = (e) => {
+    if (e.target.closest && e.target.closest('#playBtn')) return;      // the play button handles itself
+    document.removeEventListener('pointerdown', go, true);
+    document.removeEventListener('keydown', go, true);
+    tapArmed = false;
+    if (!wantPlay && !radioOff()) { wantPlay = true; retryN = 0; startAudio(); renderRadio(); }
+  };
+  document.addEventListener('pointerdown', go, true);
+  document.addEventListener('keydown', go, true);
+}
+
 function renderRadio() {
   const oa = state.onAir || {};
   const st = state.station || {};
@@ -285,7 +312,7 @@ function renderRadio() {
   $('#nowPlaying').textContent = fmNow ? `📻 ${FM.name} — while our DJ is away` : (oa.nowPlaying || '—');
   $('#playBtn').disabled = false;
   $('#playBtn').classList.toggle('cta', !wantPlay);
-  if (!wantPlay) $('#playerHint').textContent = fmNow ? `Tap ▶ to listen — ${FM.name} plays until our DJ is back` : '🔴 LIVE now — tap ▶ to listen!';
+  if (!wantPlay && !tapArmed) $('#playerHint').textContent = fmNow ? `Tap ▶ to listen — ${FM.name} plays until our DJ is back` : '🔴 LIVE now — tap ▶ to listen!';
   // Follow the right source: our DJ when live (and their new link), otherwise HUM FM.
   if (wantPlay && sourceUrl() !== playingUrl) { retryN = 0; startAudio(); }
   wasLive = !!oa.live;
@@ -319,7 +346,7 @@ async function startAudio() {
     $('#playerHint').textContent = url === FM.url ? `📻 Playing ${FM.name} — we switch to our DJ as soon as they are live` : '🎶 You are listening live';
     renderRadio();
   } catch (e) {
-    if (e && e.name === 'NotAllowedError') { wantPlay = false; stopAudio(); renderRadio(); return; }
+    if (e && e.name === 'NotAllowedError') { wantPlay = false; stopAudio(); renderRadio(); armTapToStart(); return; }
     scheduleRetry(url);
   }
 }
@@ -337,8 +364,8 @@ function scheduleRetry(failed) {
   retryT = setTimeout(startAudio, wait);
 }
 $('#playBtn').addEventListener('click', () => {
-  if (wantPlay) { wantPlay = false; retryN = 0; stopAudio(); renderRadio(); return; }
-  wantPlay = true; retryN = 0;
+  if (wantPlay) { wantPlay = false; retryN = 0; setRadioOff(true); stopAudio(); renderRadio(); return; }
+  wantPlay = true; retryN = 0; setRadioOff(false);
   startAudio();
   renderRadio();
 });
@@ -638,12 +665,33 @@ $('#dedForm').addEventListener('submit', async (e) => {
     lastDed = Date.now();
     $('#dedErr').textContent = '';
     e.target.reset();
-    $('#dedModal').hidden = true;
-    toast('💌 Dedication sent to the DJ!');
+    showDedDone({ ...d, from: me.nick });
   } catch (err) {
     $('#dedErr').textContent = friendlyError(err);
   }
 });
+
+// "I dedicated a song to you" — ready-made WhatsApp message, the sender just picks the person.
+function waText(d) {
+  const station = (state.station && state.station.name) || 'Friends Radio';
+  return `Hey ${d.to}! 💌 I dedicated a song to you on ${station}
+🎵 "${d.song}"${d.artist ? ' by ' + d.artist : ''}`
+    + (d.message ? `
+“${d.message}”` : '')
+    + `
+
+Check it out and listen live 👉 ${location.origin}/`;
+}
+function shareWhatsApp(d) { window.open('https://wa.me/?text=' + encodeURIComponent(waText(d)), '_blank', 'noopener'); }
+let doneDed = null;
+function showDedDone(d) {
+  doneDed = d;
+  $('#dedForm').hidden = true;
+  $('#dedDone').hidden = false;
+  $('#dedDoneTo').textContent = d.to;
+}
+$('#dedWa').addEventListener('click', () => doneDed && shareWhatsApp(doneDed));
+$('#dedDoneClose').addEventListener('click', () => { $('#dedModal').hidden = true; });
 
 const STATUS_TEXT = { pending: 'in queue', playing: 'on air now', played: 'played', skipped: 'skipped' };
 function renderDedications() {
@@ -664,12 +712,20 @@ function renderDedications() {
     top.append(names, el('span', 'status ' + d.status, STATUS_TEXT[d.status] || d.status));
     c.append(top, el('div', 'song', `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`));
     if (d.message) c.append(el('div', 'ded-msg', `“${d.message}”`));
+    const btns = el('div', 'mini-row');
+    if (uid && d.uid === uid) {
+      const w = el('button', 'mini-btn wa', '💬 Send on WhatsApp');
+      w.type = 'button'; w.title = `Tell ${d.to} about it`;
+      w.onclick = () => shareWhatsApp(d);
+      btns.append(w);
+    }
     if (d.status === 'playing' || d.status === 'played') {
       const v = el('button', 'mini-btn', '🎬 Status video');
       v.type = 'button';
       v.onclick = () => openVideo(d);
-      c.append(v);
+      btns.append(v);
     }
+    if (btns.children.length) c.append(btns);
     box.append(c);
   });
   renderQueue();
@@ -687,7 +743,7 @@ function renderSpotlight() {
   $('#spotTo').textContent = `💖 ${d.to}`;
   $('#spotSong').textContent = `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`;
   $('#spotMsg').textContent = d.message ? `“${d.message}”` : '';
-  if (celebratedId !== d.id) {
+  if (celebratedId !== d.id && $('#joinScreen').hidden) {     // not over the join screen; shows after joining
     const first = celebratedId === '' && dedicationsLoadedAt && Date.now() - dedicationsLoadedAt < 1500 && (Date.now() - (d.ts || 0)) > 5 * 60000;
     celebratedId = d.id;
     if (!first) showCelebrate(d);       // don't pop up for an old one already playing when the page opens
@@ -727,6 +783,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('#openDedicate').addEventListener('click', () => {
   if (!me) { toast('Join first, then dedicate 💌'); return; }
+  $('#dedForm').hidden = false; $('#dedDone').hidden = true;
   openModal('#dedModal');
   setTimeout(() => $('#dSong').focus(), 50);
 });

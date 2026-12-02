@@ -415,3 +415,13 @@ a.btn { text-align: center; text-decoration: none; display: block; }
 .activity.flash { animation: actFlash 1.2s ease-out; }
 @keyframes actFlash { 0% { background: #ff4fa366; transform: scale(1.02); } 100% { } }
 .messages:empty::before { content: attr(data-empty); margin: auto; color: var(--muted); font-size: 13px; }
+
+/* WhatsApp quick share */
+.ded-done { text-align: center; display: flex; flex-direction: column; gap: 10px; padding: 6px 0 2px; }
+.ded-done-icon { font-size: 48px; animation: celIn .5s cubic-bezier(.2, 1.4, .4, 1); }
+.ded-done h3 { margin: 0; }
+.ded-done p { margin: 0 0 4px; }
+.wa-btn { background: #25d366; color: #052e16; border: 0; font-weight: 800; }
+.mini-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.mini-row .mini-btn { margin-top: 0; }
+.ded-card .mini-btn.wa { border-color: #25d36688; color: #7ef0a8; }
