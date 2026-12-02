@@ -262,3 +262,35 @@ select { width: 100%; background: var(--bg2); border: 1px solid var(--line); bor
   .pill { display: none; }
   .avatar-grid { grid-template-columns: repeat(6, 1fr); }
 }
+
+/* ---------- big dedication banner ---------- */
+.ded-banner {
+  position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 40;
+  width: min(760px, calc(100vw - 24px)); padding: 18px 22px 20px; border-radius: 20px; cursor: pointer;
+  background: linear-gradient(135deg, #ff4fa3, #8b5cf6 55%, #22d3ee); color: #fff; text-align: center;
+  box-shadow: 0 18px 60px #0009, 0 0 0 3px #ffffff33 inset;
+}
+.ded-banner.pop { animation: dbPop .7s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes dbPop { 0% { transform: translateX(-50%) scale(.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+.db-close { position: absolute; top: 8px; right: 10px; background: #0003; border: 0; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; }
+.db-label { font-size: 12px; letter-spacing: 3px; font-weight: 900; opacity: .95; }
+.db-song { font-size: clamp(22px, 4.2vw, 36px); font-weight: 900; line-height: 1.15; margin: 8px 0 6px; text-shadow: 0 3px 14px #0005; }
+.db-artist { display: block; font-size: .5em; font-weight: 700; opacity: .9; margin-top: 2px; }
+.db-artist:empty { display: none; }
+.db-people { font-size: clamp(16px, 2.6vw, 22px); font-weight: 800; display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.db-from, .db-to { background: #0000002e; padding: 3px 12px; border-radius: 999px; }
+.db-arrow { font-size: 1.2em; }
+.db-msg { margin-top: 10px; font-size: clamp(15px, 2.2vw, 19px); font-style: italic; opacity: .97; }
+.db-msg:empty { display: none; }
+/* shrunk version after a while */
+.ded-banner.mini { padding: 8px 46px 8px 16px; text-align: left; width: min(560px, calc(100vw - 24px)); }
+.ded-banner.mini .db-label, .ded-banner.mini .db-msg { display: none; }
+.ded-banner.mini .db-song { font-size: 16px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ded-banner.mini .db-artist { display: inline; font-size: 13px; margin-left: 6px; }
+.ded-banner.mini .db-people { font-size: 13px; justify-content: flex-start; gap: 6px; }
+.ded-banner.mini .db-from, .ded-banner.mini .db-to { padding: 0 8px; }
+.ded-banner.mini .db-close { top: 50%; transform: translateY(-50%); }
+
+/* big "tap to listen" when a DJ is live */
+.play.cta { animation: ctaPulse 1.3s infinite; }
+@keyframes ctaPulse { 0% { box-shadow: 0 0 0 0 #ff4fa3cc; } 70% { box-shadow: 0 0 0 16px #ff4fa300; } 100% { box-shadow: 0 0 0 0 #ff4fa300; } }

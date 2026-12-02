@@ -260,6 +260,7 @@ const audio = new Audio();
 audio.preload = 'none';
 audio.volume = 0.8;
 let playing = false;
+let wantPlay = false, playingUrl = '', retryT = null, retryN = 0, wasLive = false, lastT = -1, stuckFor = 0;
 
 function renderRadio() {
   const oa = state.onAir || {};
@@ -273,38 +274,71 @@ function renderRadio() {
   $('#showName').textContent = oa.showName || '';
   $('#nowPlaying').textContent = oa.nowPlaying || '—';
   $('#playBtn').disabled = !st.streamUrl;
+  $('#playBtn').classList.toggle('cta', !!(oa.live && st.streamUrl && !wantPlay));
   if (!st.streamUrl) $('#playerHint').textContent = 'Radio stream not set up yet (owner: add it in DJ Booth → Station Settings).';
-  else if (!playing) $('#playerHint').textContent = oa.live ? 'Tap ▶ to tune in!' : 'Tap ▶ to listen (it may be quiet until a DJ goes live).';
+  else if (!wantPlay) $('#playerHint').textContent = oa.live ? '🔴 LIVE now — tap ▶ to listen!' : 'Tap ▶ to listen (it may be quiet until a DJ goes live).';
+  // The DJ's link changes when their laptop restarts the stream: follow it automatically.
+  if (wantPlay && st.streamUrl && st.streamUrl !== playingUrl) { retryN = 0; startAudio(); }
+  // DJ just came back on air while we were waiting: reconnect now.
+  if (wantPlay && !playing && oa.live && !wasLive) { retryN = 0; startAudio(); }
+  wasLive = !!oa.live;
   renderBooth();
 }
+
+// ---------- player: keeps trying while the listener wants to listen ----------
 function stopAudio() {
+  clearTimeout(retryT); retryT = null;
   audio.pause();
   audio.removeAttribute('src');
   audio.load();
-  playing = false;
+  playing = false; playingUrl = '';
   $('#playBtn').textContent = '▶';
   $('#eq').classList.remove('on');
 }
-$('#playBtn').addEventListener('click', async () => {
-  if (playing) { stopAudio(); renderRadio(); return; }
+async function startAudio() {
   const url = state.station.streamUrl;
-  if (!url) return;
+  if (!url || !wantPlay) return;
+  clearTimeout(retryT); retryT = null;
+  playingUrl = url; lastT = -1; stuckFor = 0;
   audio.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
-  $('#playerHint').textContent = 'Connecting to the stream…';
+  $('#playBtn').textContent = '❚❚';
+  $('#playerHint').textContent = retryN ? 'Reconnecting to the radio…' : 'Connecting to the radio…';
   try {
     await audio.play();
-    playing = true;
-    $('#playBtn').textContent = '❚❚';
+    if (!wantPlay || playingUrl !== url) return;
+    playing = true; retryN = 0;
     $('#eq').classList.add('on');
     $('#playerHint').textContent = '🎶 You are listening live';
-  } catch {
-    stopAudio();
-    $('#playerHint').textContent = 'Could not play the stream. The DJ may not be broadcasting yet.';
+  } catch (e) {
+    if (e && e.name === 'NotAllowedError') { wantPlay = false; stopAudio(); renderRadio(); return; }
+    scheduleRetry();
   }
+}
+function scheduleRetry() {
+  if (!wantPlay) return;
+  playing = false;
+  $('#eq').classList.remove('on');
+  retryN++;
+  const wait = Math.min(15000, 2000 * retryN);
+  $('#playerHint').textContent = `Radio not reachable right now — trying again in ${Math.round(wait / 1000)} s… (tap ❚❚ to stop)`;
+  clearTimeout(retryT);
+  retryT = setTimeout(startAudio, wait);
+}
+$('#playBtn').addEventListener('click', () => {
+  if (wantPlay) { wantPlay = false; retryN = 0; stopAudio(); renderRadio(); return; }
+  wantPlay = true; retryN = 0;
+  startAudio();
+  renderRadio();
 });
-audio.addEventListener('error', () => {
-  if (playing) { stopAudio(); $('#playerHint').textContent = 'Stream dropped. Tap ▶ to try again.'; }
-});
+audio.addEventListener('error', () => { if (wantPlay && audio.getAttribute('src')) scheduleRetry(); });
+audio.addEventListener('ended', () => { if (wantPlay) scheduleRetry(); });
+// Watchdog: if the sound freezes for ~12 s (dropped connection), reconnect.
+setInterval(() => {
+  if (!wantPlay || !playing) return;
+  if (audio.currentTime === lastT) stuckFor += 4; else stuckFor = 0;
+  lastT = audio.currentTime;
+  if (stuckFor >= 12) { stuckFor = 0; retryN = Math.max(retryN, 1); startAudio(); }
+}, 4000);
 $('#volume').addEventListener('input', (e) => { audio.volume = +e.target.value; });
 
 // ---------- vibes ----------
@@ -568,7 +602,36 @@ function renderDedications() {
     box.append(c);
   });
   renderQueue();
+  renderDedBanner();
 }
+
+// ---------- big banner while a dedication is on air ----------
+let bannerHidden = '', bannerMiniT = null;
+function renderDedBanner() {
+  const b = $('#dedBanner');
+  const d = dedications.find((x) => x.status === 'playing');
+  if (!d || bannerHidden === d.id) { b.hidden = true; return; }
+  if (b.dataset.id !== d.id) {
+    b.dataset.id = d.id;
+    $('#dbSong').textContent = `🎵 ${d.song}`;
+    $('#dbArtist').textContent = d.artist ? `— ${d.artist}` : '';
+    $('#dbFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
+    $('#dbTo').textContent = `💖 ${d.to}`;
+    $('#dbMsg').textContent = d.message ? `“${d.message}”` : '';
+    b.classList.remove('mini', 'pop');
+    b.hidden = false;
+    void b.offsetWidth;            // restart the pop-in animation
+    b.classList.add('pop');
+    for (let i = 0; i < 10; i++) setTimeout(() => floatEmoji(['💖', '💌', '🎶', '✨'][i % 4]), i * 140);
+    clearTimeout(bannerMiniT);
+    bannerMiniT = setTimeout(() => b.classList.add('mini'), 25000);
+  }
+  b.hidden = false;
+}
+$('#dedBanner').addEventListener('click', (e) => {
+  if (e.target.closest('#dbClose')) { bannerHidden = $('#dedBanner').dataset.id; $('#dedBanner').hidden = true; return; }
+  $('#dedBanner').classList.toggle('mini');
+});
 
 $$('.side .tab').forEach((t) => t.addEventListener('click', () => {
   $$('.side .tab').forEach((x) => x.classList.toggle('active', x === t));
