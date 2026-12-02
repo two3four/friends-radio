@@ -640,10 +640,11 @@ $('#claimOwner').addEventListener('click', () => busy(async () => {
   if (!confirm(`Make ${currentUser.email || 'this account'} the owner of FRIENDS RADIO?`)) return;
   $('#loginErr').textContent = '';
   try {
+    await currentUser.getIdToken(true); // make sure the database sees the Google sign-in
     await set(ref(db, `admins/${uid}`), true);
     toast('👑 You are the owner now!');
   } catch (err) {
-    $('#loginErr').textContent = friendlyError(err);
+    $('#loginErr').textContent = `${friendlyError(err)} [${err.code || err.message}]`;
   }
 }));
 

@@ -3,7 +3,7 @@
     "admins": {
       ".read": "auth != null",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid && !root.child('admins').exists() && auth.token.firebase.sign_in_provider != 'anonymous'",
+        ".write": "auth != null && $uid == auth.uid && !root.child('admins').exists() && auth.token.email != null",
         ".validate": "newData.val() == true"
       }
     },
@@ -59,7 +59,7 @@
         "djName": { ".validate": "newData.isString() && newData.val().length <= 30" },
         "dedicationId": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "dj": { ".validate": "newData.val() == false || (newData.val() == true && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists()))" },
-        "member": { ".validate": "newData.val() == false || (newData.val() == true && auth.token.firebase.sign_in_provider != 'anonymous')" },
+        "member": { ".validate": "newData.val() == false || (newData.val() == true && auth.token.email != null)" },
         "$other": { ".validate": false }
       }
     },
@@ -106,7 +106,7 @@
         "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
         "avatar": { ".validate": "newData.isString() && newData.val().length <= 16" },
         "dj": { ".validate": "newData.val() == false || (newData.val() == true && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists()))" },
-        "member": { ".validate": "newData.val() == false || (newData.val() == true && auth.token.firebase.sign_in_provider != 'anonymous')" },
+        "member": { ".validate": "newData.val() == false || (newData.val() == true && auth.token.email != null)" },
         "ts": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
       }
@@ -127,7 +127,7 @@
       ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider != 'anonymous'",
+        ".write": "auth != null && auth.uid == $uid && auth.token.email != null",
         ".validate": "newData.hasChildren(['nick', 'name', 'avatar'])",
         "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
         "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
@@ -171,7 +171,7 @@
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() == true || (query.orderByChild == 'uid' && query.equalTo == auth.uid))",
       ".indexOn": ["uid", "ts"],
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending' && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('settings/creditsEnabled').val() == true && root.child('settings/buyEnabled').val() == true) || root.child('admins').child(auth.uid).val() == true)",
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending' && auth.token.email != null && root.child('settings/creditsEnabled').val() == true && root.child('settings/buyEnabled').val() == true) || root.child('admins').child(auth.uid).val() == true)",
         ".validate": "newData.hasChildren(['uid', 'nick', 'amountRs', 'credits', 'tid', 'sender', 'status', 'ts'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "nick": { ".validate": "newData.isString() && newData.val().length <= 20" },
@@ -191,7 +191,7 @@
     "buyShots": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && auth.token.firebase.sign_in_provider != 'anonymous') || root.child('admins').child(auth.uid).val() == true)",
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && auth.token.email != null) || root.child('admins').child(auth.uid).val() == true)",
         ".validate": "newData.hasChildren(['uid', 'data'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "data": { ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 400000" },
