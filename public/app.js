@@ -264,6 +264,12 @@ audio.preload = 'none';
 audio.volume = 0.8;
 let playing = false;
 let wantPlay = false, playingUrl = '', retryT = null, retryN = 0, wasLive = false, lastT = -1, stuckFor = 0;
+// When no DJ is on air (or the DJ's laptop is off and the stream is dead), listeners hear HUM FM 106.2 instead.
+const FM = { name: 'HUM FM 106.2', url: 'https://server.mediacast4u.stream/8002/stream' };
+let ourFailAt = 0, failedUrl = '';
+function ourUrl() { const oa = state.onAir || {}, st = state.station || {}; return oa.live && st.streamUrl ? st.streamUrl : ''; }
+function sourceUrl() { const u = ourUrl(); return u && !(ourFailAt && failedUrl === u) ? u : FM.url; }
+const onFM = () => playingUrl === FM.url;
 
 function renderRadio() {
   const oa = state.onAir || {};
@@ -275,15 +281,13 @@ function renderRadio() {
   badge.textContent = oa.live ? '● ON AIR' : 'OFF AIR';
   $('#djName').textContent = oa.live ? `🎧 DJ ${oa.djName}` : 'No DJ live right now';
   $('#showName').textContent = oa.showName || '';
-  $('#nowPlaying').textContent = oa.nowPlaying || '—';
-  $('#playBtn').disabled = !st.streamUrl;
-  $('#playBtn').classList.toggle('cta', !!(oa.live && st.streamUrl && !wantPlay));
-  if (!st.streamUrl) $('#playerHint').textContent = 'Radio stream not set up yet (owner: add it in DJ Booth → Station Settings).';
-  else if (!wantPlay) $('#playerHint').textContent = oa.live ? '🔴 LIVE now — tap ▶ to listen!' : 'Tap ▶ to listen (it may be quiet until a DJ goes live).';
-  // The DJ's link changes when their laptop restarts the stream: follow it automatically.
-  if (wantPlay && st.streamUrl && st.streamUrl !== playingUrl) { retryN = 0; startAudio(); }
-  // DJ just came back on air while we were waiting: reconnect now.
-  if (wantPlay && !playing && oa.live && !wasLive) { retryN = 0; startAudio(); }
+  const fmNow = wantPlay ? onFM() : sourceUrl() === FM.url;
+  $('#nowPlaying').textContent = fmNow ? `📻 ${FM.name} — while our DJ is away` : (oa.nowPlaying || '—');
+  $('#playBtn').disabled = false;
+  $('#playBtn').classList.toggle('cta', !wantPlay);
+  if (!wantPlay) $('#playerHint').textContent = fmNow ? `Tap ▶ to listen — ${FM.name} plays until our DJ is back` : '🔴 LIVE now — tap ▶ to listen!';
+  // Follow the right source: our DJ when live (and their new link), otherwise HUM FM.
+  if (wantPlay && sourceUrl() !== playingUrl) { retryN = 0; startAudio(); }
   wasLive = !!oa.live;
   renderBooth();
 }
@@ -299,10 +303,11 @@ function stopAudio() {
   $('#eq').classList.remove('on');
 }
 async function startAudio() {
-  const url = state.station.streamUrl;
-  if (!url || !wantPlay) return;
+  const url = sourceUrl();
+  if (!wantPlay) return;
   clearTimeout(retryT); retryT = null;
   playingUrl = url; lastT = -1; stuckFor = 0;
+  audio.dataset.for = url;
   audio.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
   $('#playBtn').textContent = '❚❚';
   $('#playerHint').textContent = retryN ? 'Reconnecting to the radio…' : 'Connecting to the radio…';
@@ -311,17 +316,21 @@ async function startAudio() {
     if (!wantPlay || playingUrl !== url) return;
     playing = true; retryN = 0;
     $('#eq').classList.add('on');
-    $('#playerHint').textContent = '🎶 You are listening live';
+    $('#playerHint').textContent = url === FM.url ? `📻 Playing ${FM.name} — we switch to our DJ as soon as they are live` : '🎶 You are listening live';
+    renderRadio();
   } catch (e) {
     if (e && e.name === 'NotAllowedError') { wantPlay = false; stopAudio(); renderRadio(); return; }
-    scheduleRetry();
+    scheduleRetry(url);
   }
 }
-function scheduleRetry() {
+function scheduleRetry(failed) {
   if (!wantPlay) return;
+  if ((failed && failed !== playingUrl) || retryT) return;     // stale error, or a retry is already planned
   playing = false;
   $('#eq').classList.remove('on');
   retryN++;
+  // our stream keeps failing (e.g. the DJ's laptop is off): play HUM FM for now, try ours again in a minute
+  if (playingUrl && playingUrl !== FM.url && retryN >= 3) { ourFailAt = Date.now(); failedUrl = playingUrl; retryN = 0; startAudio(); return; }
   const wait = Math.min(15000, 2000 * retryN);
   $('#playerHint').textContent = `Radio not reachable right now — trying again in ${Math.round(wait / 1000)} s… (tap ❚❚ to stop)`;
   clearTimeout(retryT);
@@ -333,8 +342,20 @@ $('#playBtn').addEventListener('click', () => {
   startAudio();
   renderRadio();
 });
-audio.addEventListener('error', () => { if (wantPlay && audio.getAttribute('src')) scheduleRetry(); });
-audio.addEventListener('ended', () => { if (wantPlay) scheduleRetry(); });
+audio.addEventListener('error', () => { if (wantPlay && audio.getAttribute('src')) scheduleRetry(audio.dataset.for); });
+audio.addEventListener('ended', () => { if (wantPlay) scheduleRetry(audio.dataset.for); });
+// Every 20 s: switch back to our DJ once their stream is worth another try.
+// While on HUM FM because our stream failed, quietly check it in the background and switch back when it answers.
+setInterval(async () => {
+  if (!wantPlay) return;
+  const u = ourUrl();
+  if (u && ourFailAt && failedUrl === u) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+    try { const res = await fetch(u + (u.includes('?') ? '&' : '?') + 'probe=' + Date.now(), { signal: ctl.signal }); ctl.abort(); if (res.ok) ourFailAt = 0; } catch {}
+    clearTimeout(t);
+  }
+  if (sourceUrl() !== playingUrl) { retryN = 0; startAudio(); }
+}, 20000);
 // Watchdog: if the sound freezes for ~12 s (dropped connection), reconnect.
 setInterval(() => {
   if (!wantPlay || !playing) return;
