@@ -107,6 +107,16 @@ async function busy(fn) {
 // ================= JOIN SCREEN =================
 let chosenAvatar = AVATARS[0];
 const saved = store.get('fr-profile');
+// Guests stay joined for 24 hours (counted from their last visit), so a refresh doesn't ask again.
+const REMEMBER_MS = 24 * 60 * 60 * 1000;
+const rememberedUntil = () => +(store.get('fr-joined-until') || 0);
+const remembered = !!(saved && saved.name && saved.nick && rememberedUntil() > Date.now());
+if (remembered) $('#joinScreen').hidden = true;          // no flash of the join screen
+function autoRejoin() {
+  if (me || !remembered || !uid) return;
+  const err = joinWith({ name: saved.name, nick: saved.nick, avatar: saved.avatar || AVATARS[0] }, true);
+  if (err) { $('#joinScreen').hidden = false; $('#joinErr').textContent = err; }
+}
 if (saved) {
   $('#jName').value = saved.name || '';
   $('#jNick').value = saved.nick || '';
@@ -130,20 +140,21 @@ $('#joinForm').addEventListener('submit', (e) => {
 $('#joinGoogle').addEventListener('click', () => $('#googleBtn').click());
 
 // Returns an error message, or '' when joined.
-function joinWith(profile) {
+function joinWith(profile, quiet = false) {
   if (!profile.name || !profile.nick) return 'Please enter your name and a nickname';
   if (!uid) return 'Still connecting… try again in a second';
   const taken = Object.entries(presence).some(([k, p]) => k !== uid && p.nick && p.nick.toLowerCase() === profile.nick.toLowerCase());
   if (taken) return `"${profile.nick}" is already in the room. Pick another nickname`;
   me = profile;
   store.set('fr-profile', profile);
+  store.set('fr-joined-until', Date.now() + REMEMBER_MS);
   updateRole();
   goOnline();
   saveMemberProfile();
   renderAccount();
   $('#joinErr').textContent = '';
   $('#joinScreen').hidden = true;
-  $('#chatInput').focus();
+  if (!quiet) $('#chatInput').focus();      // no keyboard pop-up when we rejoin by ourselves
   rerenderMessages();
   renderSpotlight();
   return '';
@@ -174,6 +185,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.databaseURL) {
     if (!listening) attachListeners();
     updateRole(true);
     if (me) goOnline();
+    else autoRejoin();
     attachUserListeners();
     saveMemberProfile();
     tryClaimOwner();
@@ -871,6 +883,7 @@ async function tryClaimOwner() {
 }
 
 $('#logoutBtn').addEventListener('click', () => busy(async () => {
+  store.set('fr-joined-until', 0);
   await leavePresence();
   try { await signOut(auth); } catch { /* ignore */ }
   // onAuthStateChanged signs back in anonymously
