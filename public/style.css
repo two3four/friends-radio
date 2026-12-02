@@ -180,6 +180,8 @@ emoji-picker {
 
 .setup { background: #ffd23f22; border: 1px solid #ffd23f88; color: var(--yellow); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.setup.member-note { color: var(--green); background: #34d39922; border-color: #34d39988; }
+.join .or { margin: 4px 0 0; }
 
 /* ---------- accounts & credits ---------- */
 body:not(.credits-on) .credits-only { display: none !important; }

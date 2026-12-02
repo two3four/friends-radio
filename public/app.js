@@ -122,21 +122,29 @@ AVATARS.forEach((a) => {
 
 $('#joinForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const profile = { name: clean($('#jName').value, 30), nick: clean($('#jNick').value, 20), avatar: chosenAvatar };
-  if (!profile.name || !profile.nick) { $('#joinErr').textContent = 'Please enter your name and a nickname'; return; }
-  if (!uid) { $('#joinErr').textContent = 'Still connecting… try again in a second'; return; }
+  const err = joinWith({ name: clean($('#jName').value, 30), nick: clean($('#jNick').value, 20), avatar: chosenAvatar });
+  if (err) $('#joinErr').textContent = err;
+});
+$('#joinGoogle').addEventListener('click', () => $('#googleBtn').click());
+
+// Returns an error message, or '' when joined.
+function joinWith(profile) {
+  if (!profile.name || !profile.nick) return 'Please enter your name and a nickname';
+  if (!uid) return 'Still connecting… try again in a second';
   const taken = Object.entries(presence).some(([k, p]) => k !== uid && p.nick && p.nick.toLowerCase() === profile.nick.toLowerCase());
-  if (taken) { $('#joinErr').textContent = `"${profile.nick}" is already in the room. Pick another nickname`; return; }
+  if (taken) return `"${profile.nick}" is already in the room. Pick another nickname`;
   me = profile;
   store.set('fr-profile', profile);
   updateRole();
   goOnline();
   saveMemberProfile();
   renderAccount();
+  $('#joinErr').textContent = '';
   $('#joinScreen').hidden = true;
   $('#chatInput').focus();
   rerenderMessages();
-});
+  return '';
+}
 
 // ================= FIREBASE START =================
 function showSetup(msg) {
@@ -805,11 +813,22 @@ function attachUserListeners() {
     myRequests.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     renderAccount();
   });
-  // Signed in on a new device? Fill the join form from the saved member profile.
+  // Signed-in members skip the guest screen: join straight away with their saved profile.
   if (!me) {
     get(ref(db, `users/${myUid}`)).then((s) => {
+      if (me) return;
       const p = s.val();
-      if (p && !me) { $('#jName').value = p.name || ''; $('#jNick').value = p.nick || ''; if (p.avatar) selectAvatar(p.avatar); }
+      if (p && p.nick) {
+        selectAvatar(p.avatar || chosenAvatar);
+        const err = joinWith({ name: p.name || p.nick, nick: p.nick, avatar: p.avatar || chosenAvatar });
+        if (err) { $('#jName').value = p.name || ''; $('#jNick').value = p.nick; $('#joinErr').textContent = err; }
+        return;
+      }
+      // New member: suggest their Google name, and they pick a nickname once.
+      if (!$('#jName').value && currentUser.displayName) $('#jName').value = currentUser.displayName.slice(0, 30);
+      $('#joinMember').textContent = `✓ Signed in as ${currentUser.email || 'member'}. Pick your nickname once, and next time you'll go straight in.`;
+      $('#joinMember').hidden = false;
+      $('#joinGoogle').hidden = true;
     }).catch(() => {});
   }
 }
