@@ -447,3 +447,77 @@ a.btn { text-align: center; text-decoration: none; display: block; }
 .pick-chip.online::after { content: ''; position: absolute; left: 22px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px var(--bg2); }
 .pick-chip.on { background: linear-gradient(135deg, #ff4fa3, #8b5cf6); border-color: transparent; color: #fff; font-weight: 700; }
 .pick-chip.on.online::after { box-shadow: 0 0 0 2px #c04ad0; }
+
+/* ---------- live dedication spotlight ---------- */
+.spot { position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(120deg, #ff4fa3, #8b5cf6, #22d3ee, #ff4fa3); background-size: 300% 300%;
+  animation: spotBg 9s ease infinite, spotPulse 2.4s ease-in-out infinite; }
+@keyframes spotBg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes spotPulse { 0%, 100% { box-shadow: 0 10px 30px #ff4fa344; } 50% { box-shadow: 0 10px 44px #ff4fa3aa, 0 0 0 3px #ffffff33; } }
+.spot-glow { position: absolute; inset: -40%; z-index: -1; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 70%, #ffffff40 80%, transparent 90%); animation: spotSpin 6s linear infinite; }
+@keyframes spotSpin { to { transform: rotate(360deg); } }
+.spot-hearts { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.spot-hearts i { position: absolute; bottom: -24px; font-style: normal; font-size: 18px; opacity: 0; animation: spotFloat 6s ease-in infinite; }
+.spot-hearts i:nth-child(1) { left: 6%; animation-delay: 0s; }
+.spot-hearts i:nth-child(2) { left: 22%; animation-delay: 1.8s; font-size: 14px; }
+.spot-hearts i:nth-child(3) { left: 44%; animation-delay: 3.4s; }
+.spot-hearts i:nth-child(4) { left: 63%; animation-delay: .9s; font-size: 15px; }
+.spot-hearts i:nth-child(5) { left: 80%; animation-delay: 2.6s; }
+.spot-hearts i:nth-child(6) { left: 92%; animation-delay: 4.3s; font-size: 13px; }
+@keyframes spotFloat { 0% { transform: translateY(0) scale(.8); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-190px) scale(1.15) rotate(18deg); opacity: 0; } }
+.spot-label { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0 #fff; animation: liveDot 1.4s ease-out infinite; }
+@keyframes liveDot { 0% { box-shadow: 0 0 0 0 #ffffffcc; } 100% { box-shadow: 0 0 0 9px #ffffff00; } }
+.spot-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.spot-eq b { width: 3px; background: #fff; border-radius: 2px; animation: eqBar .9s ease-in-out infinite; }
+.spot-eq b:nth-child(2) { animation-delay: .2s; } .spot-eq b:nth-child(3) { animation-delay: .45s; } .spot-eq b:nth-child(4) { animation-delay: .1s; }
+@keyframes eqBar { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+.spot-from { animation: spotPop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
+.spot-to { animation: spotPop .6s .15s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes spotPop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+/* many names: a moving banner */
+.names-banner { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; padding: 8px 0 !important; border-radius: 14px !important; overflow: hidden; }
+.spot-many .spot-names { flex-direction: column; gap: 6px; }
+.spot-many .spot-arrow { transform: rotate(90deg); }
+.nb-count { font-size: 15px; font-weight: 900; letter-spacing: .5px; }
+.nb-lane { overflow: hidden; width: 100%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.nb-track { display: flex; gap: 8px; width: max-content; animation: nbScroll var(--nb-dur, 14s) linear infinite; }
+.nb-lane:hover .nb-track { animation-play-state: paused; }
+@keyframes nbScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.nb-chip { white-space: nowrap; background: #ffffff2e; border: 1px solid #ffffff55; border-radius: 999px; padding: 4px 12px; font-size: 16px; font-weight: 800; }
+.cel-to.names-banner { background: #00000026; margin-top: 4px; }
+.cel-to .nb-count { font-size: 22px; }
+.cel-to .nb-chip { font-size: 22px; padding: 6px 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .spot, .spot-glow, .spot-hearts i, .live-dot, .spot-eq b, .spot-from, .spot-to { animation: none !important; }
+  .nb-track { animation-duration: 60s; }
+}
+
+/* ---------- reactions on the dedication on air ---------- */
+.spot-reacts { display: flex; justify-content: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.sr-btn { display: inline-flex; align-items: center; gap: 4px; background: #ffffff26; border: 1px solid #ffffff44; color: #fff; border-radius: 999px; padding: 5px 11px; cursor: pointer; font: inherit; font-weight: 800; transition: transform .12s, background .15s; }
+.sr-btn:hover { transform: translateY(-2px) scale(1.06); background: #ffffff3d; }
+.sr-btn .sr-e { font-size: 20px; line-height: 1; }
+.sr-btn .sr-n { font-size: 13px; min-width: 0; }
+.sr-btn .sr-n:empty { display: none; }
+.sr-btn.me { background: #fff; color: #7c3aed; border-color: #fff; }
+.sr-btn.tap .sr-e { animation: srTap .45s cubic-bezier(.2, 1.8, .4, 1); }
+.sr-btn.bump .sr-n { animation: srBump .5s ease; display: inline-block; }
+@keyframes srTap { 0% { transform: scale(1); } 40% { transform: scale(1.7) rotate(-12deg); } 100% { transform: scale(1); } }
+@keyframes srBump { 0% { transform: scale(1); } 40% { transform: scale(1.6); } 100% { transform: scale(1); } }
+.spot-who { font-size: 12px; opacity: .92; margin-top: 6px; font-weight: 600; }
+.spot-who:empty { display: none; }
+/* a dedication for me gets a gold glow */
+.spot.for-me { box-shadow: 0 0 0 3px #ffd54a, 0 12px 40px #ffd54a88; }
+.spot.for-me .spot-label::after { content: ' · 🎁 FOR YOU'; color: #fff7c2; }
+.celebrate.for-me .cel-card { box-shadow: 0 0 0 4px #ffd54a, 0 30px 80px #ffd54a66; }
+.celebrate.for-me .cel-label { color: #fff7c2; font-size: 14px; }
+/* streak pill */
+.streak-pill { background: linear-gradient(135deg, #ff9a3c, #ff4f7b); color: #fff; font-weight: 800; border: 0; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sr-btn.tap .sr-e, .sr-btn.bump .sr-n { animation: none; } }
+.spot-reacts { flex-wrap: nowrap; gap: 5px; }
+.sr-btn { padding: 5px 9px; gap: 3px; }
+@media (max-width: 380px) { .sr-btn { padding: 4px 7px; } .sr-btn .sr-e { font-size: 18px; } }
+.spot.for-me .spot-label { flex-wrap: wrap; }
+.spot.for-me .spot-label::after { content: '🎁 THIS ONE IS FOR YOU'; flex-basis: 100%; text-align: center; margin-top: 4px; font-size: 12px; color: #fff7c2; letter-spacing: 2px; }

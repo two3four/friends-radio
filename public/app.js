@@ -157,6 +157,7 @@ function joinWith(profile, quiet = false) {
   if (!quiet) $('#chatInput').focus();      // no keyboard pop-up when we rejoin by ourselves
   rerenderMessages();
   renderSpotlight();
+  bumpStreak();
   return '';
 }
 
@@ -216,6 +217,7 @@ function attachListeners() {
     dedications = [];
     s.forEach((c) => { dedications.push({ id: c.key, ...c.val() }); });
     if (!dedicationsLoadedAt) dedicationsLoadedAt = Date.now();
+    checkForMe();
     renderDedications();
   });
   watch(ref(db, 'reactions'), (s) => { reactions = s.val() || {}; refreshAllReactions(); });
@@ -314,7 +316,8 @@ function renderRadio() {
   const oa = state.onAir || {};
   const st = state.station || {};
   $('#stationName').textContent = (st.name || 'Friends Radio').toUpperCase();
-  document.title = `${oa.live ? '🔴 ' : ''}${st.name || 'FRIENDS RADIO'}`;
+  baseTitle = `${oa.live ? '🔴 ' : ''}${st.name || 'FRIENDS RADIO'}`;
+  applyTitle();
   const badge = $('#onAirBadge');
   badge.className = 'badge ' + (oa.live ? 'live' : 'off');
   badge.textContent = oa.live ? '● ON AIR' : 'OFF AIR';
@@ -439,6 +442,7 @@ function renderReactions(container, msgId) {
   });
 }
 function refreshAllReactions() {
+  renderSpotReacts();
   $$('#messages .msg.chat').forEach((n) => {
     const r = n.querySelector('.reactions');
     if (r) renderReactions(r, n.dataset.id);
@@ -465,7 +469,7 @@ function buildMessage(m, prev) {
     root.append(el('div', 'ann-h', `📢 ANNOUNCEMENT · DJ ${m.djName}`), el('div', '', m.text));
   } else if (m.type === 'dedication') {
     // slim one-liner; the full card lives in the Dedications tab
-    root.append(`💌 `, el('b', '', m.nick), ' dedicated ', el('b', '', m.song), ' to ', el('b', '', m.to));
+    root.append(`💌 `, el('b', '', m.nick), ' dedicated ', el('b', '', m.song), ' to ', el('b', '', shortTo(m.to)));
     root.title = m.message ? `“${m.message}”` : 'See all dedications';
     root.onclick = () => setTab('dedList');
   } else {
@@ -513,7 +517,7 @@ function noteActivity(m) {
   activityTs = m.ts || 0; activityMsg = m;
   const box = $('#activity');
   $('#activityText').textContent = m.type === 'dedication'
-    ? `💌 ${m.nick} dedicated “${m.song}” to ${m.to}`
+    ? `💌 ${m.nick} dedicated “${m.song}” to ${shortTo(m.to)}`
     : m.text;
   $('#activityTime').textContent = fmtTime(m.ts);
   box.hidden = false;
@@ -526,6 +530,7 @@ function lastChatMsg() {
   return prev;
 }
 function addMessage(m) {
+  countUnread(m);
   if (!inChat(m)) { messagesById.set(m.id, m); noteActivity(m); return; }
   const stick = nearBottom();
   const prev = lastChatMsg();                          // last message shown
@@ -667,11 +672,19 @@ $('#dedForm').addEventListener('submit', async (e) => {
     song: clean($('#dSong').value, 80), artist: clean($('#dArtist').value, 60),
     to: clean($('#dTo').value, 40), message: clean($('#dMsg').value, 200),
   };
+  const shortVal = d.to;
+  const many = [...picked.keys()].filter((k) => k !== '*').length > 1 && !picked.has('*');
+  if (many) d.to = fullNames([...picked.values()]);     // every picked name (the box only shows a short version)
   if (!d.song || !d.to) { $('#dedErr').textContent = 'Song and "dedicate to" are required'; return; }
   if (Date.now() - lastDed < 15000) { $('#dedErr').textContent = 'One dedication every 15 seconds please 💌'; return; }
   try {
     const dRef = push(ref(db, 'dedications'));
-    await set(dRef, { uid, from: me.nick, avatar: me.avatar, ...d, status: 'pending', ts: serverTimestamp() });
+    try { await set(dRef, { uid, from: me.nick, avatar: me.avatar, ...d, status: 'pending', ts: serverTimestamp() }); }
+    catch (err) {      // database rules not updated yet: they only allow 40 characters - send the short version
+      if (d.to === shortVal) throw err;
+      d.to = shortVal;
+      await set(dRef, { uid, from: me.nick, avatar: me.avatar, ...d, status: 'pending', ts: serverTimestamp() });
+    }
     await push(ref(db, 'messages'), {
       type: 'dedication', uid, nick: me.nick, avatar: me.avatar, ...d, dedicationId: dRef.key, ts: serverTimestamp(),
     });
@@ -716,7 +729,7 @@ function showDedDone(d) {
   doneDed = d;
   $('#dedForm').hidden = true;
   $('#dedDone').hidden = false;
-  $('#dedDoneTo').textContent = d.to;
+  $('#dedDoneTo').textContent = shortTo(d.to);
 }
 $('#dedWa').addEventListener('click', () => doneDed && shareWhatsApp(doneDed));
 $('#dedDoneClose').addEventListener('click', () => { $('#dedModal').hidden = true; });
@@ -737,6 +750,43 @@ function peopleList() {
   messagesById.forEach((m) => { if (m.type === 'chat' || m.type === 'dedication') add(m.nick, m.avatar, false); });
   dedications.forEach((d) => add(d.from, d.avatar, false));
   return [...map.values()].sort((x, y) => (y.online - x.online) || x.nick.localeCompare(y.nick));
+}
+// "Ali, Sara & Bilal" - every name, for the database (the banner shows them all)
+function fullNames(list) {
+  const out = [];
+  for (const n of list) {
+    const next = [...out, n];
+    const t = next.length === 1 ? next[0] : next.slice(0, -1).join(', ') + ' & ' + next[next.length - 1];
+    if (t.length > 380) break;
+    out.push(n);
+  }
+  const rest = list.length - out.length;
+  if (rest) return out.join(', ') + ` & ${rest} more`;
+  return out.length === 1 ? out[0] : out.slice(0, -1).join(', ') + ' & ' + out[out.length - 1];
+}
+const splitNames = (to) => String(to || '').split(/\s*,\s*|\s+&\s+/).map((x) => x.trim()).filter(Boolean);
+// short form for small places (status video, list cards): "Ali, Sara & 6 more"
+function shortTo(to) {
+  const n = splitNames(to);
+  if (n.length <= 3 && String(to).length <= 40) return to;
+  const more = /^\d+ more$/.test(n[n.length - 1]) ? parseInt(n.pop(), 10) : 0;
+  let k = Math.min(3, n.length);
+  let t;
+  do { t = `${n.slice(0, k).join(', ')} & ${n.length - k + more} more`; k--; } while (t.length > 40 && k >= 1);
+  return t;
+}
+// Fills a "to" box: a few names as text, more than 4 as a moving banner of name chips
+function fillNames(box, to, big) {
+  const names = splitNames(to);
+  box.textContent = '';
+  box.classList.toggle('names-banner', names.length > 4);
+  if (names.length <= 4) { box.textContent = `💖 ${to}`; return; }
+  box.append(el('div', 'nb-count', `💖 ${names.length >= 2 && /^\d+ more$/.test(names[names.length - 1]) ? names.length - 1 + parseInt(names[names.length - 1], 10) : names.length} friends`));
+  const lane = el('div', 'nb-lane'), track = el('div', 'nb-track');
+  const chips = names.filter((x) => !/^\d+ more$/.test(x));
+  for (let rep = 0; rep < 2; rep++) chips.forEach((n) => track.append(el('span', 'nb-chip', n)));
+  track.style.setProperty('--nb-dur', Math.max(10, chips.length * (big ? 2.2 : 1.8)) + 's');
+  lane.append(track); box.append(lane);
 }
 function namesText(list) {
   if (!list.length) return '';
@@ -797,7 +847,8 @@ function renderDedications() {
     const c = el('div', 'ded-card ' + d.status);
     const top = el('div', 'ded-top');
     const names = el('div', 'names');
-    names.append(`${d.avatar || '💌'} `, el('b', '', d.from), ' ➜ ', el('b', '', d.to));
+    const toB = el('b', '', shortTo(d.to)); toB.title = d.to;
+    names.append(`${d.avatar || '💌'} `, el('b', '', d.from), ' ➜ ', toB);
     top.append(names, el('span', 'status ' + d.status, STATUS_TEXT[d.status] || d.status));
     c.append(top, el('div', 'song', `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`));
     if (d.message) c.append(el('div', 'ded-msg', `“${d.message}”`));
@@ -830,9 +881,12 @@ function renderSpotlight() {
   $('#spot').hidden = !d;
   if (!d) { closeCelebrate(); return; }
   $('#spotFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
-  $('#spotTo').textContent = `💖 ${d.to}`;
+  fillNames($('#spotTo'), d.to, false);
+  $('#spot').classList.toggle('spot-many', splitNames(d.to).length > 4);
   $('#spotSong').textContent = `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`;
   $('#spotMsg').textContent = d.message ? `“${d.message}”` : '';
+  $('#spot').classList.toggle('for-me', forMe(d));
+  renderSpotReacts();
   if (celebratedId !== d.id && $('#joinScreen').hidden) {     // not over the join screen; shows after joining
     const first = celebratedId === '' && dedicationsLoadedAt && Date.now() - dedicationsLoadedAt < 1500 && (Date.now() - (d.ts || 0)) > 5 * 60000;
     celebratedId = d.id;
@@ -840,8 +894,10 @@ function renderSpotlight() {
   }
 }
 function showCelebrate(d) {
+  $('#celLabel').textContent = forMe(d) ? '🎁 THIS ONE IS FOR YOU!' : '💌 NOW PLAYING · SONG DEDICATION';
+  $('#celebrate').classList.toggle('for-me', forMe(d));
   $('#celFrom').textContent = `${d.avatar || '💌'} ${d.from}`;
-  $('#celTo').textContent = `💖 ${d.to}`;
+  fillNames($('#celTo'), d.to, true);
   $('#celSong').textContent = `🎵 ${d.song}${d.artist ? ' — ' + d.artist : ''}`;
   $('#celMsg').textContent = d.message ? `“${d.message}”` : '';
   $('#celebrate').hidden = false;
@@ -858,7 +914,7 @@ $('#spotShare').addEventListener('click', () => shareWhatsApp(spotDed));
 $('#celShare').addEventListener('click', () => shareWhatsApp(spotDed));
 
 function openVideo(d) {
-  openStatusVideo(d, {
+  openStatusVideo({ ...d, to: shortTo(d.to) }, {
     streamUrl: () => (state.station && state.station.streamUrl) || '',
     stationName: (state.station && state.station.name) || 'Friends Radio',
     toast,
@@ -1018,7 +1074,7 @@ function renderQueue() {
     const item = el('div', 'q-item');
     const title = el('div');
     title.append(el('b', '', `${d.song}${d.artist ? ' — ' + d.artist : ''}`), ' ', el('span', 'status ' + d.status, STATUS_TEXT[d.status]));
-    item.append(title, el('div', '', `${d.avatar || ''} ${d.from} ➜ ${d.to}`));
+    item.append(title, el('div', '', `${d.avatar || ''} ${d.from} ➜ ${shortTo(d.to)}`));
     if (d.message) item.append(el('div', 'ded-msg', `“${d.message}”`));
     const row = el('div', 'row');
     const mk = (label, status, cls = 'btn') => {
@@ -1562,3 +1618,99 @@ async function giftOrTake(sign) {
 }
 $('#giftBtn').addEventListener('click', () => busy(() => giftOrTake(1)));
 $('#takeBtn').addEventListener('click', () => busy(() => giftOrTake(-1)));
+
+
+// ================= KEEP PEOPLE COMING BACK =================
+// Live reactions on the dedication that is on air: everyone sees the counts and the floating emojis.
+var SPOT_EMOJIS = ['💖', '🔥', '😭', '👏', '🕺'];
+var lastSpotTap = 0;
+const spotKey = (d) => 'ded_' + d.id;
+function renderSpotReacts() {
+  const box = $('#spotReacts'); if (!box) return;
+  const d = spotDed;
+  if (!d) { box.textContent = ''; $('#spotWho').textContent = ''; return; }
+  const all = reactions[spotKey(d)] || {};
+  box.textContent = '';
+  const people = new Set();
+  SPOT_EMOJIS.forEach((e) => {
+    const who = all[e] || {};
+    const n = Object.keys(who).length;
+    Object.values(who).forEach((x) => people.add(x));
+    const b = el('button', 'sr-btn' + (uid && who[uid] ? ' me' : ''));
+    b.type = 'button';
+    b.append(el('span', 'sr-e', e), el('span', 'sr-n', n ? String(n) : ''));
+    const prev = +(box.dataset['n' + SPOT_EMOJIS.indexOf(e)] || 0);
+    if (n > prev && box.dataset.ready) { b.classList.add('bump'); }
+    b.onclick = () => spotReact(e, b);
+    box.append(b);
+  });
+  SPOT_EMOJIS.forEach((e, i) => { box.dataset['n' + i] = Object.keys(all[e] || {}).length; });
+  box.dataset.ready = d.id;
+  const names = [...people];
+  $('#spotWho').textContent = names.length
+    ? `❤️ ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''} reacted — tap to join in!`
+    : 'Be the first to react 👇';
+}
+function spotReact(emoji, btn) {
+  if (!me || !uid) { toast('Join first, then react 💖'); return; }
+  const d = spotDed; if (!d) return;
+  if (Date.now() - lastSpotTap < 250) return;
+  lastSpotTap = Date.now();
+  floatEmoji(emoji);                                        // instant for me
+  btn.classList.remove('tap'); void btn.offsetWidth; btn.classList.add('tap');
+  set(ref(db, `vibes/${uid}`), { emoji, ts: Date.now() }).catch(() => {});     // floats for everyone
+  const mine = reactions[spotKey(d)] && reactions[spotKey(d)][emoji] && reactions[spotKey(d)][emoji][uid];
+  if (!mine) set(ref(db, `reactions/${spotKey(d)}/${emoji}/${uid}`), me.nick).catch(() => {});   // counted once per person
+}
+
+// "This one is for YOU" - when a dedication names me (or everyone)
+function forMe(d) {
+  if (!me || !d || (uid && d.uid === uid)) return false;
+  const mine = [me.nick, me.name].filter(Boolean).map((x) => x.toLowerCase());
+  return splitNames(d.to).some((n) => n.toLowerCase() === 'everyone' || mine.includes(n.toLowerCase()));
+}
+var seenForMe = new Set();
+var forMeReady = false;
+function checkForMe() {
+  if (!me) return;
+  dedications.forEach((d) => {
+    if (seenForMe.has(d.id)) return;
+    seenForMe.add(d.id);
+    if (!forMeReady || d.status !== 'pending' || !forMe(d)) return;
+    toast(`💌 ${d.from} dedicated “${d.song}” to you! Stay tuned — it plays soon 🎧`);
+    for (let i = 0; i < 10; i++) setTimeout(() => floatEmoji(['💌', '💖', '🎁'][i % 3]), i * 140);
+    if (document.hidden) { unread += 1; applyTitle('💌 '); }
+  });
+  forMeReady = true;
+}
+
+// Daily listening streak (kept on this phone / computer)
+function bumpStreak() {
+  const day = (t) => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
+  const today = day(Date.now()), yesterday = day(Date.now() - 86400000);
+  const s = store.get('fr-streak') || { last: '', n: 0, best: 0 };
+  if (s.last !== today) {
+    s.n = s.last === yesterday ? s.n + 1 : 1;
+    s.best = Math.max(s.best || 0, s.n);
+    const was = s.last;
+    s.last = today;
+    store.set('fr-streak', s);
+    if (was && s.n > 1) setTimeout(() => toast(`🔥 Day ${s.n} streak! Welcome back, ${me ? me.nick : 'friend'} 💜`), 1200);
+  }
+  const p = $('#streakPill');
+  p.hidden = false;
+  p.textContent = `🔥 ${s.n}`;
+  p.title = `${s.n}-day streak (best ${s.best}). Come back tomorrow to keep it going!`;
+}
+
+// Unread count in the browser tab while you are on another tab
+var baseTitle = document.title, unread = 0;
+var pageOpenedAt = Date.now();
+function applyTitle(prefix = '') {
+  document.title = unread ? `(${unread}) ${prefix}${baseTitle}` : baseTitle;
+}
+function countUnread(m) {
+  if (!document.hidden || (m.ts || 0) < pageOpenedAt || (uid && m.uid === uid)) return;
+  if (m.type === 'chat' || m.type === 'announce' || m.type === 'dedication') { unread += 1; applyTitle(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; applyTitle(); } });

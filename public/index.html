@@ -33,6 +33,7 @@
 <header class="topbar">
   <div class="logo"><span class="logo-icon">📻</span> <b id="stationName">FRIENDS RADIO</b></div>
   <div class="top-right">
+    <span class="pill streak-pill" id="streakPill" hidden></span>
     <span class="pill" id="listenerCount">👥 0 online</span>
     <button class="pill coin-pill credits-only" id="creditPill" type="button" hidden>🪙 0</button>
     <button class="btn" id="openAccount" type="button">👤 Sign in</button>
@@ -53,10 +54,13 @@
 
       <!-- dedication spotlight (while a dedication is on air) -->
       <div class="spot" id="spot" hidden>
-        <div class="spot-label">💌 DEDICATION ON AIR</div>
-        <div class="spot-names"><span class="spot-from" id="spotFrom"></span><span class="spot-arrow">➜</span><span class="spot-to" id="spotTo"></span></div>
+        <div class="spot-glow" aria-hidden="true"></div><div class="spot-hearts" aria-hidden="true"><i>💖</i><i>✨</i><i>💌</i><i>🎶</i><i>💖</i><i>✨</i></div>
+        <div class="spot-label"><span class="live-dot"></span> LIVE · DEDICATION ON AIR <span class="spot-eq" aria-hidden="true"><b></b><b></b><b></b><b></b></span></div>
+        <div class="spot-names"><span class="spot-from" id="spotFrom"></span><span class="spot-arrow">➜</span><div class="spot-to" id="spotTo"></div></div>
         <div class="spot-song" id="spotSong"></div>
         <div class="spot-msg" id="spotMsg"></div>
+        <div class="spot-reacts" id="spotReacts" aria-label="React to this dedication"></div>
+        <div class="spot-who" id="spotWho"></div>
         <div class="spot-btns">
           <button class="btn spot-wa" id="spotShare" type="button">💬 Share on WhatsApp</button>
           <button class="btn spot-video" id="spotVideo" type="button">🎬 Status video</button>
@@ -143,7 +147,7 @@
 <!-- ============ CELEBRATION (when a dedication starts) ============ -->
 <div class="celebrate" id="celebrate" hidden>
   <div class="cel-card">
-    <div class="cel-label">💌 NOW PLAYING · SONG DEDICATION</div>
+    <div class="cel-label" id="celLabel">💌 NOW PLAYING · SONG DEDICATION</div>
     <div class="cel-from" id="celFrom"></div>
     <div class="cel-dedicates">dedicates to</div>
     <div class="cel-to" id="celTo"></div>
