@@ -398,3 +398,11 @@ a.btn { text-align: center; text-decoration: none; display: block; }
 @media (min-width: 761px) {
   body[data-tab="chat"] #dedList { display: flex !important; }
 }
+
+/* status video template picker */
+.sv-tpls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sv-tpl { background: none; border: 2px solid transparent; border-radius: 12px; padding: 3px; cursor: pointer; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; }
+.sv-tpl canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 8px; display: block; background: #000; }
+.sv-tpl:hover canvas { transform: translateY(-2px); }
+.sv-tpl.on { border-color: var(--pink); color: var(--text); }
+@media (max-width: 760px) { .sv-tpls { display: flex; overflow-x: auto; padding-bottom: 4px; } .sv-tpl { flex: 0 0 74px; } }
