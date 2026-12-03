@@ -160,6 +160,15 @@
       <button class="btn wide" id="micMute" type="button">🔇 Mute me</button>
       <button class="btn primary wide mic-end" id="micEnd" type="button">⏹ End — give the mic back</button>
     </div>
+    <div id="micDone" hidden>
+      <div class="mic-big">🎉</div>
+      <p class="mic-state"><b>What a performance!</b><br><span class="muted">Here's your recording from the radio:</span></p>
+      <audio id="micTake" controls preload="auto"></audio>
+      <button class="btn primary wide" id="micSave" type="button">💾 Save my recording</button>
+      <button class="btn wide spot-wa" id="micShare" type="button">💬 Share it</button>
+      <button class="btn wide" id="micAgain" type="button">🎤 Grab the mic again</button>
+      <button class="btn wide" id="micDoneClose" type="button">Done</button>
+    </div>
     <div class="err" id="micErr"></div>
   </div>
 </div>

@@ -1748,6 +1748,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { un
 // The singer's phone sends its mic straight to the DJ Console over WebRTC; Firebase only carries the handshake.
 var RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }] };
 var micLiveNow = null, micQueue = {}, micPc = null, micStream = null, micOffs = [], micMeterT = null, micWasMuted = false, micSessionTs = 0;
+var micRec = null, micChunks = [], micTake = null;   // the singer's own recording of their 30 seconds
 function attachMicListeners() {
   if (!db) return;
   watch(ref(db, 'mic/live'), (s) => { micLiveNow = s.val(); onMicLive(); });
@@ -1767,7 +1768,9 @@ function renderMic() {
     $('#micOnAirNote').textContent = micLiveNow.note ? `“${micLiveNow.note}”` : '';
   }
   tickMic();
-  $('#micAsk').hidden = waiting || iAmLive();
+  const done = !!micTake && !waiting && !iAmLive();
+  $('#micDone').hidden = !done;
+  $('#micAsk').hidden = waiting || iAmLive() || done;
   $('#micWait').hidden = !waiting || iAmLive();
   $('#micLiveBox').hidden = !iAmLive();
   if (waiting) {
@@ -1843,7 +1846,7 @@ async function startMic(ts) {
   pc.onicecandidate = (e) => { if (e.candidate) push(ref(db, `${base}/caller`), e.candidate.toJSON()).catch(() => {}); };
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
-    if (st === 'connected') { $('#micStatus').textContent = '✅ Connected. Everyone can hear you. Go! 🎶'; toast('🔴 You are ON AIR!'); }
+    if (st === 'connected') { $('#micStatus').textContent = '✅ Connected. Everyone can hear you. Go! 🎶'; toast('🔴 You are ON AIR!'); startTake(); }
     else if (st === 'failed') { $('#micStatus').textContent = '⚠️ Could not reach the DJ. Try Wi-Fi and ask again.'; remove(ref(db, 'mic/live')).catch(() => {}); }
     else if (st === 'disconnected') $('#micStatus').textContent = 'Connection is shaky… hold on';
   };
@@ -1882,6 +1885,8 @@ function startMeter(stream) {
   } catch { /* no meter */ }
 }
 function stopMic(msg) {
+  const recording = !!(micRec && micRec.state !== 'inactive');
+  if (recording) { try { micRec.stop(); } catch { /* ignore */ } }
   micOffs.splice(0).forEach((off) => { try { off(); } catch { /* ignore */ } });
   if (micPc) { try { micPc.close(); } catch { /* ignore */ } micPc = null; }
   const had = !!micStream;
@@ -1891,7 +1896,7 @@ function stopMic(msg) {
   if (had) {
     audio.muted = micWasMuted;
     if (uid && db) { remove(ref(db, `mic/rtc/${uid}`)).catch(() => {}); remove(ref(db, `mic/queue/${uid}`)).catch(() => {}); }
-    if (msg) { toast(msg); $('#micModal').hidden = true; }
+    if (msg) { toast(msg); if (!recording) $('#micModal').hidden = true; else openModal('#micModal'); }
   }
   renderMic();
 }
@@ -1917,3 +1922,54 @@ function tickMic() {
   draw();
   micTickT = setInterval(draw, 250);
 }
+
+// ---------- the singer keeps a recording of their 30 seconds ----------
+function takeType() {
+  const types = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'];   // AAC plays everywhere; else Opus
+  return (window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t))) || '';
+}
+function startTake() {
+  if (!micStream || !window.MediaRecorder || (micRec && micRec.state !== 'inactive')) return;
+  try {
+    const type = takeType();
+    micRec = new MediaRecorder(micStream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined);
+  } catch { micRec = null; return; }
+  micChunks = [];
+  micRec.ondataavailable = (e) => { if (e.data && e.data.size) micChunks.push(e.data); };
+  micRec.onstop = () => {
+    const type = (micRec && micRec.mimeType) || takeType() || 'audio/webm';
+    if (!micChunks.length) return;
+    if (micTake) URL.revokeObjectURL(micTake.url);
+    const blob = new Blob(micChunks, { type });
+    const ext = /mp4|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
+    const day = new Date().toISOString().slice(0, 10);
+    const who = ((me && me.nick) || 'me').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'me';
+    micTake = { blob, url: URL.createObjectURL(blob), name: `friends-radio-${who}-${day}.${ext}`, type };
+    $('#micTake').src = micTake.url;
+    renderMic();
+    openModal('#micModal');
+  };
+  micRec.start(1000);
+  setTimeout(() => { if (micRec && micRec.state === 'recording') try { micRec.stop(); } catch { /* ignore */ } }, 40000);   // never longer than the slot
+}
+$('#micSave').addEventListener('click', () => {
+  if (!micTake) return;
+  const link = el('a');
+  link.href = micTake.url; link.download = micTake.name;
+  document.body.append(link); link.click(); link.remove();
+  toast('💾 Saved! Check your Downloads');
+});
+$('#micShare').addEventListener('click', async () => {
+  if (!micTake) return;
+  const station = (state.station && state.station.name) || 'Friends Radio';
+  const text = `🎤 I just sang live on ${station}! Listen 🎶 Join us: ${location.origin}`;
+  try {
+    const file = new File([micTake.blob], micTake.name, { type: micTake.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title: station }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  $('#micSave').click();
+  openWa(text);
+  toast('💾 Saved your recording. Attach it in WhatsApp 📎');
+});
+$('#micDoneClose').addEventListener('click', () => { $('#micModal').hidden = true; $('#micTake').pause(); });
+$('#micAgain').addEventListener('click', () => { $('#micTake').pause(); micTake = null; $('#micErr').textContent = ''; renderMic(); });
