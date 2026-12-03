@@ -59,7 +59,7 @@
 
       <!-- someone has the mic: big banner with a 30-second countdown -->
       <div class="mic-banner" id="micOnAir" hidden>
-        <div class="mb-label"><span class="live-dot"></span> LIVE ON THE MIC <span class="spot-eq"><b></b><b></b><b></b><b></b></span></div>
+        <div class="mb-label"><span class="live-dot"></span> <span id="mbLabel">LIVE ON THE MIC</span> <span class="spot-eq"><b></b><b></b><b></b><b></b></span></div>
         <div class="mb-who"><span class="mb-mic">🎤</span><span id="micOnAirName"></span></div>
         <div class="mb-note" id="micOnAirNote"></div>
         <div class="mb-bar"><i id="micOnAirBar"></i></div>
@@ -271,6 +271,12 @@
     <div id="boothControls" hidden>
       <div class="who">Logged in as <b id="boothWho"></b> <span id="boothRole" class="chip"></span>
         <button class="link" id="logoutBtn" type="button">Log out</button></div>
+
+      <div class="panel">
+        <h4>🎙️ Talk from this phone</h4>
+        <button class="btn live wide" id="djPhoneMic" type="button">🎙️ Go live on the mic from this phone</button>
+        <p class="muted small">Your phone becomes a wireless DJ mic: your voice goes through the DJ Console on the laptop (it must be running). No time limit. Use earphones.</p>
+      </div>
 
       <div class="panel">
         <h4>🔴 On Air</h4>

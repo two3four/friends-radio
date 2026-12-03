@@ -298,6 +298,7 @@ function updateRole(force) {
   }
   renderBooth();
   renderAccount();
+  if (micQueue) renderMic();
 }
 
 // ================= RADIO =================
@@ -1756,12 +1757,17 @@ function attachMicListeners() {
   watch(ref(db, 'mic/queue'), (s) => { micQueue = s.val() || {}; renderMic(); });
 }
 const iAmLive = () => !!(micLiveNow && uid && micLiveNow.uid === uid);
+// the owner and DJs can talk from their phone: no queue, no 30-second limit
+const isStaffUid = (id) => !!(id && ((admins && admins[id] === true) || (djs && djs[id])));
+const micIsDj = () => !!(micLiveNow && isStaffUid(micLiveNow.uid));
 function renderMic() {
   const btn = $('#grabMic');
   const waiting = !!(uid && micQueue[uid]);
   btn.classList.toggle('waiting', waiting && !iAmLive());
   btn.classList.toggle('live', iAmLive());
-  btn.textContent = iAmLive() ? '🔴 You are LIVE — tap to see' : waiting ? '⏳ Waiting for the DJ… (tap to see)' : '🎤 Grab the mic — 30 sec live on air!';
+  btn.textContent = iAmLive() ? '🔴 You are LIVE — tap to see' : waiting ? '⏳ Waiting for the DJ… (tap to see)' : role ? '🎙️ DJ mic — talk live from this phone' : '🎤 Grab the mic — 30 sec live on air!';
+  $('#djPhoneMic').textContent = iAmLive() ? '⏹ Stop talking (give the mic back)' : '🎙️ Go live on the mic from this phone';
+  $('#mbLabel').textContent = micIsDj() ? 'DJ ON THE MIC' : 'LIVE ON THE MIC';
   $('#micOnAir').hidden = !micLiveNow;
   if (micLiveNow) {
     $('#micOnAirName').textContent = `${micLiveNow.avatar || ''} ${micLiveNow.nick}${iAmLive() ? ' (you!)' : ''}`;
@@ -1779,8 +1785,21 @@ function renderMic() {
     $('#micPos').textContent = pos > 1 ? `You are #${pos} in line` : "You're next!";
   }
 }
+async function djTakeMic() {
+  if (!uid || !role) return;
+  if (iAmLive()) { remove(ref(db, 'mic/live')).catch(() => {}); stopMic('🎙️ Mic off'); return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });     // ask for the mic now (needs this tap)
+    s.getTracks().forEach((t) => t.stop());
+  } catch { toast('Please allow the microphone for this site 🎙️'); return; }
+  const nick = String(myDjName || (me && me.nick) || 'DJ').slice(0, 20);
+  try { await set(ref(db, 'mic/live'), { uid, nick, avatar: '🎧', note: '', ts: Date.now() }); }
+  catch (e) { toast(friendlyError(e)); }
+}
+$('#djPhoneMic').addEventListener('click', () => busy(djTakeMic));
 $('#grabMic').addEventListener('click', () => {
   if (!me || !uid) { toast('Join first, then grab the mic 🎤'); return; }
+  if (role && !iAmLive()) { busy(djTakeMic); return; }
   $('#micErr').textContent = '';
   renderMic();
   openModal('#micModal');
@@ -1911,6 +1930,10 @@ function tickMic() {
   const draw = () => {
     if (!micLiveNow) { clearInterval(micTickT); return; }
     const ends = micLiveNow.ends;
+    const dj = micIsDj();
+    $('#micOnAirBar').parentElement.hidden = dj;
+    $('#micCount').hidden = dj;
+    if (dj) { $('#micOnAirTime').textContent = '🎧 Talking live'; return; }
     if (!ends) { $('#micOnAirTime').textContent = 'getting ready…'; $('#micOnAirBar').style.width = '100%'; $('#micCount').textContent = '30'; return; }
     const left = Math.max(0, Math.ceil((ends - serverNow()) / 1000));
     $('#micOnAirBar').style.width = Math.min(100, left / 30 * 100) + '%';
@@ -1929,7 +1952,7 @@ function takeType() {
   return (window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t))) || '';
 }
 function startTake() {
-  if (!micStream || !window.MediaRecorder || (micRec && micRec.state !== 'inactive')) return;
+  if (!micStream || !window.MediaRecorder || (micRec && micRec.state !== 'inactive') || micIsDj()) return;
   try {
     const type = takeType();
     micRec = new MediaRecorder(micStream, type ? { mimeType: type, audioBitsPerSecond: 128000 } : undefined);
