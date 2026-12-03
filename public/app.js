@@ -1862,9 +1862,17 @@ async function startMic(ts) {
   const pc = new RTCPeerConnection(RTC_CFG);
   micPc = pc;
   micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
-  pc.onicecandidate = (e) => { if (e.candidate) push(ref(db, `${base}/caller`), e.candidate.toJSON()).catch(() => {}); };
+  const say = (m) => set(ref(db, `${base}/state`), String(m).slice(0, 200)).catch(() => {});   // shows up in the DJ console's log
+  const myTypes = {};
+  pc.onicecandidate = (e) => {
+    if (e.candidate) { myTypes[e.candidate.type] = (myTypes[e.candidate.type] || 0) + 1; push(ref(db, `${base}/caller`), e.candidate.toJSON()).catch(() => {}); }
+    else say('candidates ' + JSON.stringify(myTypes));
+  };
+  pc.oniceconnectionstatechange = () => say('ice ' + pc.iceConnectionState);
+  say('mic on, track ' + (micStream.getAudioTracks()[0] || {}).readyState);
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
+    say('connection ' + st);
     if (st === 'connected') { $('#micStatus').textContent = '✅ Connected. Everyone can hear you. Go! 🎶'; toast('🔴 You are ON AIR!'); startTake(); }
     else if (st === 'failed') { $('#micStatus').textContent = '⚠️ Could not reach the DJ. Try Wi-Fi and ask again.'; remove(ref(db, 'mic/live')).catch(() => {}); }
     else if (st === 'disconnected') $('#micStatus').textContent = 'Connection is shaky… hold on';
@@ -1878,6 +1886,7 @@ async function startMic(ts) {
     const ans = s.val();
     if (!ans || micPc !== pc || pc.currentRemoteDescription) return;
     try {
+      say('answer received');
       await pc.setRemoteDescription(ans);
       while (pending.length) await pc.addIceCandidate(pending.shift()).catch(() => {});
     } catch (e) { console.warn('answer', e); }
