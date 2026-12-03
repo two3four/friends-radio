@@ -1785,12 +1785,18 @@ function renderMic() {
     $('#micPos').textContent = pos > 1 ? `You are #${pos} in line` : "You're next!";
   }
 }
+// Ends my live mic session and tells the DJ console why
+function endLive(why) {
+  if (!uid || !db) return;
+  set(ref(db, `mic/rtc/${uid}/state`), ('ending: ' + why).slice(0, 200)).catch(() => {})
+    .finally(() => { if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {}); });
+}
+var micPrimed = null;      // the mic stream the DJ's tap opened, reused so the phone doesn't reopen the mic
 async function djTakeMic() {
   if (!uid || !role) return;
-  if (iAmLive()) { remove(ref(db, 'mic/live')).catch(() => {}); stopMic('🎙️ Mic off'); return; }
+  if (iAmLive()) { endLive('DJ tapped stop'); stopMic('🎙️ Mic off'); return; }
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true });     // ask for the mic now (needs this tap)
-    s.getTracks().forEach((t) => t.stop());
+    micPrimed = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });   // needs this tap
   } catch { toast('Please allow the microphone for this site 🎙️'); return; }
   const nick = String(myDjName || (me && me.nick) || 'DJ').slice(0, 20);
   try { await set(ref(db, 'mic/live'), { uid, nick, avatar: '🎧', note: '', ts: Date.now() }); }
@@ -1822,7 +1828,7 @@ $('#micAskBtn').addEventListener('click', () => busy(async () => {
 }));
 $('#micCancel').addEventListener('click', () => { remove(ref(db, `mic/queue/${uid}`)).catch(() => {}); });
 $('#micEnd').addEventListener('click', () => {
-  if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {});
+  if (iAmLive()) endLive('End button');
   stopMic('Thanks for going live! 🎉');
 });
 $('#micMute').addEventListener('click', () => {
@@ -1840,7 +1846,13 @@ function onMicLive() {
     stopMic('🎤 The DJ took the mic back. Thanks for going live! 🎉');
   }
 }
+var micStarting = 0;
 async function startMic(ts) {
+  if (micStarting === ts) return;          // already starting this session
+  micStarting = ts;
+  try { await startMicNow(ts); } finally { if (micStarting === ts) micStarting = 0; }
+}
+async function startMicNow(ts) {
   stopMic();
   micSessionTs = ts;
   openModal('#micModal');
@@ -1848,12 +1860,18 @@ async function startMic(ts) {
   $('#micStatus').textContent = 'Turning on your mic…';
   micWasMuted = audio.muted;
   audio.muted = true;                 // no radio in the singer's ears: no echo, no delay confusion
+  const want = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+  const primed = micPrimed && micPrimed.getAudioTracks().some((t) => t.readyState === 'live') ? micPrimed : null;
+  micPrimed = null;
   try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) {
-    $('#micStatus').textContent = 'Your mic is blocked. Allow the microphone and try again.';
-    remove(ref(db, 'mic/live')).catch(() => {});
-    return;
+    micStream = primed || await navigator.mediaDevices.getUserMedia(want);
+  } catch (e1) {
+    try { await new Promise((r) => setTimeout(r, 800)); micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) {
+      $('#micStatus').textContent = 'Your mic is blocked. Allow the microphone and try again.';
+      endLive('mic would not open: ' + (e.name || e1.name));
+      return;
+    }
   }
   if (!iAmLive() || micSessionTs !== ts) { stopMic(); return; }
   startMeter(micStream);
@@ -1874,7 +1892,7 @@ async function startMic(ts) {
     const st = pc.connectionState;
     say('connection ' + st);
     if (st === 'connected') { $('#micStatus').textContent = '✅ Connected. Everyone can hear you. Go! 🎶'; toast('🔴 You are ON AIR!'); startTake(); }
-    else if (st === 'failed') { $('#micStatus').textContent = '⚠️ Could not reach the DJ. Try Wi-Fi and ask again.'; remove(ref(db, 'mic/live')).catch(() => {}); }
+    else if (st === 'failed') { $('#micStatus').textContent = '⚠️ Could not reach the DJ. Try Wi-Fi and ask again.'; endLive('connection failed'); }
     else if (st === 'disconnected') $('#micStatus').textContent = 'Connection is shaky… hold on';
   };
   const offer = await pc.createOffer();
@@ -1913,6 +1931,7 @@ function startMeter(stream) {
   } catch { /* no meter */ }
 }
 function stopMic(msg) {
+  if (micPrimed && !iAmLive()) { micPrimed.getTracks().forEach((t) => t.stop()); micPrimed = null; }
   const recording = !!(micRec && micRec.state !== 'inactive');
   if (recording) { try { micRec.stop(); } catch { /* ignore */ } }
   micOffs.splice(0).forEach((off) => { try { off(); } catch { /* ignore */ } });
@@ -1928,7 +1947,7 @@ function stopMic(msg) {
   }
   renderMic();
 }
-window.addEventListener('pagehide', () => { if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {}); });
+window.addEventListener('pagehide', (e) => { if (iAmLive() && !e.persisted) endLive('page closed'); });
 
 // 30-second countdown (the DJ console starts it when the voice connects, and takes the mic back at 0)
 var micTickT = null, serverSkew = 0;
@@ -1949,7 +1968,7 @@ function tickMic() {
     $('#micOnAirTime').textContent = left ? `⏱️ ${left} sec left` : "⏱️ Time's up! 👏";
     $('#micCount').textContent = left;
     $('#micCount').classList.toggle('low', left <= 5);
-    if (!left && iAmLive() && serverNow() - ends > 6000) remove(ref(db, 'mic/live')).catch(() => {});   // backup if the console is slow
+    if (!left && iAmLive() && serverNow() - ends > 6000) endLive('time is up');   // backup if the console is slow
   };
   draw();
   micTickT = setInterval(draw, 250);
