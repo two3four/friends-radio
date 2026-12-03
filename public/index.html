@@ -57,6 +57,15 @@
       <div class="dj-line" id="djName">No DJ live right now</div>
       <div class="show-line" id="showName"></div>
 
+      <!-- someone has the mic: big banner with a 30-second countdown -->
+      <div class="mic-banner" id="micOnAir" hidden>
+        <div class="mb-label"><span class="live-dot"></span> LIVE ON THE MIC <span class="spot-eq"><b></b><b></b><b></b><b></b></span></div>
+        <div class="mb-who"><span class="mb-mic">🎤</span><span id="micOnAirName"></span></div>
+        <div class="mb-note" id="micOnAirNote"></div>
+        <div class="mb-bar"><i id="micOnAirBar"></i></div>
+        <div class="mb-time" id="micOnAirTime">getting ready…</div>
+      </div>
+
       <!-- dedication spotlight (while a dedication is on air) -->
       <div class="spot" id="spot" hidden>
         <div class="spot-glow" aria-hidden="true"></div><div class="spot-hearts" aria-hidden="true"><i>💖</i><i>✨</i><i>💌</i><i>🎶</i><i>💖</i><i>✨</i></div>
@@ -83,6 +92,7 @@
           <button class="btn primary" id="openDedicate" type="button">💌 Dedicate a song</button>
           <button class="btn invite-btn" id="shareApp" type="button" title="Invite friends on WhatsApp">💬 Invite</button>
         </div>
+        <button class="btn mic-btn" id="grabMic" type="button">🎤 Grab the mic — 30 sec live on air!</button>
         <div class="vibes-row" aria-label="Send vibes">
           <button type="button" class="vibe" data-e="❤️" title="Send love">❤️</button>
           <button type="button" class="vibe" data-e="🔥" title="Fire">🔥</button>
@@ -122,6 +132,37 @@
 </main>
 
 <!-- ============ DEDICATE A SONG (sheet) ============ -->
+<div class="modal" id="micModal" hidden>
+  <div class="modal-card mic-card">
+    <div class="modal-head"><h3>🎤 Grab the mic</h3><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+    <div id="micAsk">
+      <p class="muted">Sing, give a shout-out or just say hi, <b>live on the radio</b>! Ask the DJ and they'll put you on air. 🎶</p>
+      <ul class="mic-tips">
+        <li>🎧 Wear earphones if you can. Your radio goes quiet while you're live so there's no echo.</li>
+        <li>📶 Wi-Fi works best.</li>
+        <li>⏱️ You get <b>30 seconds</b>. Make them count! 🔥</li>
+        <li>🎵 Want music? Ask the DJ to play your song. They'll keep it soft under your voice.</li>
+      </ul>
+      <input id="micNote" maxlength="80" placeholder="What will you do? e.g. Sing Tum Hi Ho">
+      <button class="btn primary wide" id="micAskBtn" type="button">🙋 Ask the DJ for the mic</button>
+    </div>
+    <div id="micWait" hidden>
+      <div class="mic-big">⏳</div>
+      <p class="mic-state"><b>Waiting for the DJ…</b><br><span class="muted" id="micPos"></span></p>
+      <p class="muted small center">Keep this page open. When the DJ puts you on air, your mic turns on by itself.</p>
+      <button class="btn wide" id="micCancel" type="button">Cancel request</button>
+    </div>
+    <div id="micLiveBox" hidden>
+      <div class="mic-live-badge">🔴 YOU'RE ON AIR</div>
+      <div class="mic-count" id="micCount">30</div>
+      <div class="mic-meter"><i id="micLevel"></i></div>
+      <p class="mic-state center" id="micStatus">Connecting to the DJ…</p>
+      <button class="btn wide" id="micMute" type="button">🔇 Mute me</button>
+      <button class="btn primary wide mic-end" id="micEnd" type="button">⏹ End — give the mic back</button>
+    </div>
+    <div class="err" id="micErr"></div>
+  </div>
+</div>
 <div class="modal" id="dedModal" hidden>
   <div class="modal-card">
     <div class="modal-head"><h3>💌 Dedicate a song</h3><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>

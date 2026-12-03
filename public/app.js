@@ -228,6 +228,7 @@ function detachAll() {
 }
 
 function attachListeners() {
+  setTimeout(attachMicListeners, 0);
   listening = true;
   vibeSeen = null;
   watch(ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = s.val() || 0; });
@@ -1741,3 +1742,176 @@ function countUnread(m) {
   if (m.type === 'chat' || m.type === 'announce' || m.type === 'dedication') { unread += 1; applyTitle(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; applyTitle(); } });
+
+
+// ================= GRAB THE MIC (phone -> DJ console -> on air) =================
+// The singer's phone sends its mic straight to the DJ Console over WebRTC; Firebase only carries the handshake.
+var RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }] };
+var micLiveNow = null, micQueue = {}, micPc = null, micStream = null, micOffs = [], micMeterT = null, micWasMuted = false, micSessionTs = 0;
+function attachMicListeners() {
+  if (!db) return;
+  watch(ref(db, 'mic/live'), (s) => { micLiveNow = s.val(); onMicLive(); });
+  watch(ref(db, 'mic/queue'), (s) => { micQueue = s.val() || {}; renderMic(); });
+}
+const iAmLive = () => !!(micLiveNow && uid && micLiveNow.uid === uid);
+function renderMic() {
+  const btn = $('#grabMic');
+  const waiting = !!(uid && micQueue[uid]);
+  btn.classList.toggle('waiting', waiting && !iAmLive());
+  btn.classList.toggle('live', iAmLive());
+  btn.textContent = iAmLive() ? '🔴 You are LIVE — tap to see' : waiting ? '⏳ Waiting for the DJ… (tap to see)' : '🎤 Grab the mic — 30 sec live on air!';
+  $('#micOnAir').hidden = !micLiveNow;
+  if (micLiveNow) {
+    $('#micOnAirName').textContent = `${micLiveNow.avatar || ''} ${micLiveNow.nick}${iAmLive() ? ' (you!)' : ''}`;
+    $('#micOnAirNote').textContent = micLiveNow.note ? `“${micLiveNow.note}”` : '';
+  }
+  tickMic();
+  $('#micAsk').hidden = waiting || iAmLive();
+  $('#micWait').hidden = !waiting || iAmLive();
+  $('#micLiveBox').hidden = !iAmLive();
+  if (waiting) {
+    const line = Object.entries(micQueue).sort((x, y) => (x[1].ts || 0) - (y[1].ts || 0)).map(([k]) => k);
+    const pos = line.indexOf(uid) + 1;
+    $('#micPos').textContent = pos > 1 ? `You are #${pos} in line` : "You're next!";
+  }
+}
+$('#grabMic').addEventListener('click', () => {
+  if (!me || !uid) { toast('Join first, then grab the mic 🎤'); return; }
+  $('#micErr').textContent = '';
+  renderMic();
+  openModal('#micModal');
+});
+$('#micAskBtn').addEventListener('click', () => busy(async () => {
+  $('#micErr').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+    $('#micErr').textContent = 'This browser cannot send your mic. Try Chrome or Safari.'; return;
+  }
+  try {     // ask for the mic now, so it is ready when the DJ says go
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+  } catch (e) {
+    $('#micErr').textContent = 'Please allow the microphone for this site, then try again 🎤'; return;
+  }
+  try {
+    await set(ref(db, `mic/queue/${uid}`), { nick: me.nick, avatar: me.avatar || '', note: clean($('#micNote').value, 80), ts: serverTimestamp() });
+    toast('🙋 The DJ has your request. Keep this page open!');
+  } catch (e) { $('#micErr').textContent = friendlyError(e); }
+}));
+$('#micCancel').addEventListener('click', () => { remove(ref(db, `mic/queue/${uid}`)).catch(() => {}); });
+$('#micEnd').addEventListener('click', () => {
+  if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {});
+  stopMic('Thanks for going live! 🎉');
+});
+$('#micMute').addEventListener('click', () => {
+  if (!micStream) return;
+  const t = micStream.getAudioTracks()[0]; if (!t) return;
+  t.enabled = !t.enabled;
+  $('#micMute').textContent = t.enabled ? '🔇 Mute me' : '🎙️ Unmute me';
+});
+function onMicLive() {
+  renderMic();
+  if (iAmLive()) {
+    const ts = micLiveNow.ts || 1;
+    if (!micPc || micSessionTs !== ts) startMic(ts);
+  } else if (micPc || micStream) {
+    stopMic('🎤 The DJ took the mic back. Thanks for going live! 🎉');
+  }
+}
+async function startMic(ts) {
+  stopMic();
+  micSessionTs = ts;
+  openModal('#micModal');
+  renderMic();
+  $('#micStatus').textContent = 'Turning on your mic…';
+  micWasMuted = audio.muted;
+  audio.muted = true;                 // no radio in the singer's ears: no echo, no delay confusion
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    $('#micStatus').textContent = 'Your mic is blocked. Allow the microphone and try again.';
+    remove(ref(db, 'mic/live')).catch(() => {});
+    return;
+  }
+  if (!iAmLive() || micSessionTs !== ts) { stopMic(); return; }
+  startMeter(micStream);
+  const base = `mic/rtc/${uid}`;
+  await set(ref(db, base), null).catch(() => {});
+  const pc = new RTCPeerConnection(RTC_CFG);
+  micPc = pc;
+  micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
+  pc.onicecandidate = (e) => { if (e.candidate) push(ref(db, `${base}/caller`), e.candidate.toJSON()).catch(() => {}); };
+  pc.onconnectionstatechange = () => {
+    const st = pc.connectionState;
+    if (st === 'connected') { $('#micStatus').textContent = '✅ Connected. Everyone can hear you. Go! 🎶'; toast('🔴 You are ON AIR!'); }
+    else if (st === 'failed') { $('#micStatus').textContent = '⚠️ Could not reach the DJ. Try Wi-Fi and ask again.'; remove(ref(db, 'mic/live')).catch(() => {}); }
+    else if (st === 'disconnected') $('#micStatus').textContent = 'Connection is shaky… hold on';
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await set(ref(db, `${base}/offer`), { type: offer.type, sdp: offer.sdp, ts: Date.now() });
+  $('#micStatus').textContent = 'Connecting to the DJ…';
+  const pending = [];
+  micOffs.push(onValue(ref(db, `${base}/answer`), async (s) => {
+    const ans = s.val();
+    if (!ans || micPc !== pc || pc.currentRemoteDescription) return;
+    try {
+      await pc.setRemoteDescription(ans);
+      while (pending.length) await pc.addIceCandidate(pending.shift()).catch(() => {});
+    } catch (e) { console.warn('answer', e); }
+  }));
+  micOffs.push(onChildAdded(ref(db, `${base}/callee`), (s) => {
+    const cand = s.val(); if (!cand || micPc !== pc) return;
+    if (pc.currentRemoteDescription) pc.addIceCandidate(cand).catch(() => {});
+    else pending.push(cand);
+  }));
+}
+function startMeter(stream) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser(); an.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    clearInterval(micMeterT);
+    micMeterT = setInterval(() => {
+      if (!micStream) { clearInterval(micMeterT); ctx.close().catch(() => {}); return; }
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $('#micLevel').style.width = Math.min(100, peak / 128 * 160) + '%';
+    }, 80);
+  } catch { /* no meter */ }
+}
+function stopMic(msg) {
+  micOffs.splice(0).forEach((off) => { try { off(); } catch { /* ignore */ } });
+  if (micPc) { try { micPc.close(); } catch { /* ignore */ } micPc = null; }
+  const had = !!micStream;
+  if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+  clearInterval(micMeterT); $('#micLevel').style.width = '0';
+  $('#micMute').textContent = '🔇 Mute me';
+  if (had) {
+    audio.muted = micWasMuted;
+    if (uid && db) { remove(ref(db, `mic/rtc/${uid}`)).catch(() => {}); remove(ref(db, `mic/queue/${uid}`)).catch(() => {}); }
+    if (msg) { toast(msg); $('#micModal').hidden = true; }
+  }
+  renderMic();
+}
+window.addEventListener('pagehide', () => { if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {}); });
+
+// 30-second countdown (the DJ console starts it when the voice connects, and takes the mic back at 0)
+var micTickT = null;
+function tickMic() {
+  clearInterval(micTickT);
+  if (!micLiveNow) return;
+  const draw = () => {
+    if (!micLiveNow) { clearInterval(micTickT); return; }
+    const ends = micLiveNow.ends;
+    if (!ends) { $('#micOnAirTime').textContent = 'getting ready…'; $('#micOnAirBar').style.width = '100%'; $('#micCount').textContent = '30'; return; }
+    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+    $('#micOnAirBar').style.width = Math.min(100, left / 30 * 100) + '%';
+    $('#micOnAirTime').textContent = left ? `⏱️ ${left} sec left` : "⏱️ Time's up! 👏";
+    $('#micCount').textContent = left;
+    $('#micCount').classList.toggle('low', left <= 5);
+    if (!left && iAmLive() && Date.now() - ends > 4000) remove(ref(db, 'mic/live')).catch(() => {});   // backup if the console is slow
+  };
+  draw();
+  micTickT = setInterval(draw, 250);
+}
