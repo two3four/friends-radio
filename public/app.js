@@ -1751,6 +1751,7 @@ var micLiveNow = null, micQueue = {}, micPc = null, micStream = null, micOffs = 
 function attachMicListeners() {
   if (!db) return;
   watch(ref(db, 'mic/live'), (s) => { micLiveNow = s.val(); onMicLive(); });
+  watch(ref(db, '.info/serverTimeOffset'), (s) => { serverSkew = +s.val() || 0; });
   watch(ref(db, 'mic/queue'), (s) => { micQueue = s.val() || {}; renderMic(); });
 }
 const iAmLive = () => !!(micLiveNow && uid && micLiveNow.uid === uid);
@@ -1897,7 +1898,8 @@ function stopMic(msg) {
 window.addEventListener('pagehide', () => { if (iAmLive()) remove(ref(db, 'mic/live')).catch(() => {}); });
 
 // 30-second countdown (the DJ console starts it when the voice connects, and takes the mic back at 0)
-var micTickT = null;
+var micTickT = null, serverSkew = 0;
+const serverNow = () => Date.now() + serverSkew;     // Firebase time: phones and laptops with wrong clocks still agree
 function tickMic() {
   clearInterval(micTickT);
   if (!micLiveNow) return;
@@ -1905,12 +1907,12 @@ function tickMic() {
     if (!micLiveNow) { clearInterval(micTickT); return; }
     const ends = micLiveNow.ends;
     if (!ends) { $('#micOnAirTime').textContent = 'getting ready…'; $('#micOnAirBar').style.width = '100%'; $('#micCount').textContent = '30'; return; }
-    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+    const left = Math.max(0, Math.ceil((ends - serverNow()) / 1000));
     $('#micOnAirBar').style.width = Math.min(100, left / 30 * 100) + '%';
     $('#micOnAirTime').textContent = left ? `⏱️ ${left} sec left` : "⏱️ Time's up! 👏";
     $('#micCount').textContent = left;
     $('#micCount').classList.toggle('low', left <= 5);
-    if (!left && iAmLive() && Date.now() - ends > 4000) remove(ref(db, 'mic/live')).catch(() => {});   // backup if the console is slow
+    if (!left && iAmLive() && serverNow() - ends > 6000) remove(ref(db, 'mic/live')).catch(() => {});   // backup if the console is slow
   };
   draw();
   micTickT = setInterval(draw, 250);
