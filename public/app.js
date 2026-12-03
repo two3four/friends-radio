@@ -107,15 +107,22 @@ async function busy(fn) {
 // ================= JOIN SCREEN =================
 let chosenAvatar = AVATARS[0];
 const saved = store.get('fr-profile');
-// Guests stay joined for 24 hours (counted from their last visit), so a refresh doesn't ask again.
-const REMEMBER_MS = 24 * 60 * 60 * 1000;
-const rememberedUntil = () => +(store.get('fr-joined-until') || 0);
-const remembered = !!(saved && saved.name && saved.nick && rememberedUntil() > Date.now());
+// Google sign-in only (DJs use their DJ login). Firebase keeps people signed in, so a refresh goes straight in.
+const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;
+const remembered = !!(saved && saved.name && saved.nick && store.get('fr-signed-in'));
 if (remembered) $('#joinScreen').hidden = true;          // no flash of the join screen
-function autoRejoin() {
-  if (me || !remembered || !uid) return;
+// step 1: "Sign in with Google"   step 2: pick name / nickname / avatar (first time only)
+function showJoin(step) {
+  $('#joinStep1').hidden = step !== 1;
+  $('#joinStep2').hidden = step !== 2;
+  $('#joinScreen').hidden = false;
+}
+function autoRejoin() {        // DJ accounts: their profile lives on this device
+  if (me || !uid) return false;
+  if (!(saved && saved.name && saved.nick)) return false;
   const err = joinWith({ name: saved.name, nick: saved.nick, avatar: saved.avatar || AVATARS[0] }, true);
-  if (err) { $('#joinScreen').hidden = false; $('#joinErr').textContent = err; }
+  if (err) { showJoin(2); $('#joinErr').textContent = err; return false; }
+  return true;
 }
 if (saved) {
   $('#jName').value = saved.name || '';
@@ -138,6 +145,13 @@ $('#joinForm').addEventListener('submit', (e) => {
   if (err) $('#joinErr').textContent = err;
 });
 $('#joinGoogle').addEventListener('click', () => $('#googleBtn').click());
+$('#joinDj').addEventListener('click', () => { $('#booth').classList.add('over-join'); $('#booth').hidden = false; renderBooth(); });
+$('#joinSwitch').addEventListener('click', () => busy(async () => {
+  await leavePresence();
+  store.set('fr-signed-in', false);
+  try { await signOut(auth); } catch { /* ignore */ }
+  location.reload();
+}));
 
 // Returns an error message, or '' when joined.
 function joinWith(profile, quiet = false) {
@@ -171,22 +185,34 @@ function showSetup(msg) {
 if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.databaseURL) {
   showSetup('⚙️ Almost ready! The owner still needs to connect Firebase. Paste your Firebase config into firebase-config.js (see README).');
   $('#joinBtn').disabled = true;
+  $('#joinGoogle').disabled = true;
   renderRadio();
 } else {
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getDatabase(app);
   onAuthStateChanged(auth, async (user) => {
-    if (!user) {
-      try { await signInAnonymously(auth); } catch (e) { showSetup('⚙️ ' + friendlyError(e)); }
+    if (user && user.isAnonymous) {          // an old guest session: guests are no longer allowed
+      try { await signOut(auth); } catch { /* ignore */ }
       return;
     }
+    if (!user) {
+      store.set('fr-signed-in', false);
+      if (uid || me) { location.reload(); return; }      // signed out: start clean
+      showJoin(1);
+      return;
+    }
+    store.set('fr-signed-in', true);
     uid = user.uid;
     currentUser = user;
+    $('#booth').classList.remove('over-join');
     if (!listening) attachListeners();
     updateRole(true);
     if (me) goOnline();
-    else autoRejoin();
+    else if (isDjAccount() && !autoRejoin()) {
+      if (!$('#jName').value) $('#jName').value = (user.email || '').split('@')[0].slice(0, 30);
+      showJoin(2);
+    }
     attachUserListeners();
     saveMemberProfile();
     tryClaimOwner();
@@ -1003,10 +1029,10 @@ async function tryClaimOwner() {
 }
 
 $('#logoutBtn').addEventListener('click', () => busy(async () => {
-  store.set('fr-joined-until', 0);
+  store.set('fr-signed-in', false);
   await leavePresence();
   try { await signOut(auth); } catch { /* ignore */ }
-  // onAuthStateChanged signs back in anonymously
+  location.reload();
 }));
 
 async function boothCall(fn, okMsg) {
@@ -1194,16 +1220,17 @@ function attachUserListeners() {
       const p = s.val();
       if (p && p.nick) {
         selectAvatar(p.avatar || chosenAvatar);
-        const err = joinWith({ name: p.name || p.nick, nick: p.nick, avatar: p.avatar || chosenAvatar });
-        if (err) { $('#jName').value = p.name || ''; $('#jNick').value = p.nick; $('#joinErr').textContent = err; }
+        const err = joinWith({ name: p.name || p.nick, nick: p.nick, avatar: p.avatar || chosenAvatar }, true);
+        if (err) { $('#jName').value = p.name || ''; $('#jNick').value = p.nick; $('#joinErr').textContent = err; showJoin(2); }
         return;
       }
+      if (isDjAccount()) return;
       // New member: suggest their Google name, and they pick a nickname once.
       if (!$('#jName').value && currentUser.displayName) $('#jName').value = currentUser.displayName.slice(0, 30);
       $('#joinMember').textContent = `✓ Signed in as ${currentUser.email || 'member'}. Pick your nickname once, and next time you'll go straight in.`;
       $('#joinMember').hidden = false;
-      $('#joinGoogle').hidden = true;
-    }).catch(() => {});
+      showJoin(2);
+    }).catch(() => { if (!me) showJoin(2); });
   }
 }
 
@@ -1345,8 +1372,8 @@ $('#emailForm').addEventListener('submit', (e) => {
 $('#signOutBtn').addEventListener('click', () => busy(async () => {
   await leavePresence();
   try { await signOut(auth); } catch { /* ignore */ }
-  $('#account').hidden = true;
-  toast('Signed out. You are a guest now.');
+  store.set('fr-signed-in', false);
+  location.reload();
 }));
 
 // ---------- buying credits (manual JazzCash: pay, upload screenshot, admin approves) ----------

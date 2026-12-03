@@ -1,17 +1,17 @@
 {
   "rules": {
     "admins": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid && auth.token.email == 'OWNER_EMAIL_HERE' && auth.token.email_verified == true",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && $uid == auth.uid && auth.token.email == 'OWNER_EMAIL_HERE' && auth.token.email_verified == true",
         ".validate": "newData.val() == true"
       }
     },
 
     "djs": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       "$uid": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
         ".validate": "newData.hasChildren(['name', 'login'])",
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
         "login": { ".validate": "newData.isString() && newData.val().length <= 100" },
@@ -20,16 +20,16 @@
     },
 
     "station": {
-      ".read": "auth != null",
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
       "streamUrl": { ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val() == '' || newData.val().beginsWith('http'))" },
       "$other": { ".validate": false }
     },
 
     "onAir": {
-      ".read": "auth != null",
-      ".write": "auth != null && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
       "live": { ".validate": "newData.isBoolean()" },
       "djName": { ".validate": "newData.isString() && newData.val().length <= 30" },
       "showName": { ".validate": "newData.isString() && newData.val().length <= 60" },
@@ -39,11 +39,11 @@
     },
 
     "messages": {
-      ".read": "auth != null",
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       ".indexOn": ["ts"],
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && (newData.child('type').val() == 'chat' || newData.child('type').val() == 'dedication')) || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.child('uid').val() == auth.uid && (newData.child('type').val() == 'chat' || newData.child('type').val() == 'dedication')) || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
         ".validate": "newData.hasChildren(['uid', 'type', 'ts'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "type": { ".validate": "newData.isString() && newData.val().matches(/^(chat|dedication|announce|system)$/)" },
@@ -65,13 +65,13 @@
     },
 
     "reactions": {
-      ".read": "auth != null",
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "$msgId": {
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && (root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
         "$emoji": {
           "$uid": {
-            ".write": "auth != null && $uid == auth.uid",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && $uid == auth.uid",
             ".validate": "newData.isString() && newData.val().length <= 20 && $emoji.length <= 16"
           }
         }
@@ -79,10 +79,10 @@
     },
 
     "dedications": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       ".indexOn": ["ts"],
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending') || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending') || root.child('admins').child(auth.uid).val() == true || root.child('djs').child(auth.uid).exists())",
         ".validate": "newData.hasChildren(['uid', 'from', 'song', 'to', 'status', 'ts'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "from": { ".validate": "newData.isString() && newData.val().length <= 20" },
@@ -98,9 +98,9 @@
     },
 
     "presence": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && $uid == auth.uid",
         ".validate": "newData.hasChildren(['nick', 'name', 'avatar'])",
         "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
         "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
@@ -113,8 +113,8 @@
     },
 
     "settings": {
-      ".read": "auth != null",
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "creditsEnabled": { ".validate": "newData.isBoolean()" },
       "buyEnabled": { ".validate": "newData.isBoolean()" },
       "jcNumber": { ".validate": "newData.isString() && newData.val().length <= 20" },
@@ -124,10 +124,10 @@
     },
 
     "users": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "$uid": {
-        ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid && auth.token.email != null",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.uid == $uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.uid == $uid && auth.token.email != null",
         ".validate": "newData.hasChildren(['nick', 'name', 'avatar'])",
         "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
         "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
@@ -140,10 +140,10 @@
     },
 
     "wallets": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "$uid": {
-        ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.uid == $uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
         ".validate": "newData.hasChildren(['balance'])",
         "balance": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
         "updated": { ".validate": "newData.isNumber()" },
@@ -152,8 +152,8 @@
     },
 
     "creditLog": {
-      ".read": "auth != null && (root.child('admins').child(auth.uid).val() == true || (query.orderByChild == 'uid' && query.equalTo == auth.uid))",
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && (root.child('admins').child(auth.uid).val() == true || (query.orderByChild == 'uid' && query.equalTo == auth.uid))",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       ".indexOn": ["uid", "ts"],
       "$id": {
         ".validate": "newData.hasChildren(['uid', 'amount', 'type', 'ts'])",
@@ -168,10 +168,10 @@
     },
 
     "buyRequests": {
-      ".read": "auth != null && (root.child('admins').child(auth.uid).val() == true || (query.orderByChild == 'uid' && query.equalTo == auth.uid))",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && (root.child('admins').child(auth.uid).val() == true || (query.orderByChild == 'uid' && query.equalTo == auth.uid))",
       ".indexOn": ["uid", "ts"],
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending' && auth.token.email != null && root.child('settings/creditsEnabled').val() == true && root.child('settings/buyEnabled').val() == true) || root.child('admins').child(auth.uid).val() == true)",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.child('uid').val() == auth.uid && newData.child('status').val() == 'pending' && auth.token.email != null && root.child('settings/creditsEnabled').val() == true && root.child('settings/buyEnabled').val() == true) || root.child('admins').child(auth.uid).val() == true)",
         ".validate": "newData.hasChildren(['uid', 'nick', 'amountRs', 'credits', 'tid', 'sender', 'status', 'ts'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "nick": { ".validate": "newData.isString() && newData.val().length <= 20" },
@@ -189,9 +189,9 @@
     },
 
     "buyShots": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('admins').child(auth.uid).val() == true",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && auth.token.email != null) || root.child('admins').child(auth.uid).val() == true)",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.child('uid').val() == auth.uid && auth.token.email != null) || root.child('admins').child(auth.uid).val() == true)",
         ".validate": "newData.hasChildren(['uid', 'data'])",
         "uid": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "data": { ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 400000" },
@@ -200,17 +200,17 @@
     },
 
     "typing": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && $uid == auth.uid",
         ".validate": "newData.isNumber()"
       }
     },
 
     "vibes": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
       "$uid": {
-        ".write": "auth != null && $uid == auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && $uid == auth.uid",
         ".validate": "newData.hasChildren(['emoji', 'ts'])",
         "emoji": { ".validate": "newData.isString() && newData.val().length <= 16" },
         "ts": { ".validate": "newData.isNumber()" },

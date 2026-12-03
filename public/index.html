@@ -16,16 +16,21 @@
     <div class="logo big">📻 FRIENDS <span>RADIO</span></div>
     <p class="muted">Chat, vibe, and dedicate songs to your people 💜</p>
     <div id="setupBanner" class="setup" hidden></div>
-    <label>Your name <input id="jName" maxlength="30" required placeholder="e.g. Ali Khan"></label>
-    <label>Nickname <input id="jNick" maxlength="20" required placeholder="e.g. AK47 😎"></label>
-    <div class="label">Pick your avatar</div>
-    <div id="avatarGrid" class="avatar-grid"></div>
-    <div class="setup member-note" id="joinMember" hidden></div>
-    <button class="btn primary wide" type="submit" id="joinBtn">Join the party 🎉</button>
+    <div id="joinStep1" class="join-step">
+      <button class="btn google wide join-google" type="button" id="joinGoogle"><span class="g">G</span> Sign in with Google</button>
+      <p class="muted small join-why">🔒 Friends only: sign in with your Google account to listen, chat and dedicate songs. No guests.</p>
+      <button class="link join-dj" type="button" id="joinDj">🎧 DJ? Log in to the booth</button>
+    </div>
+    <div id="joinStep2" class="join-step" hidden>
+      <div class="setup member-note" id="joinMember" hidden></div>
+      <label>Your name <input id="jName" maxlength="30" required placeholder="e.g. Ali Khan"></label>
+      <label>Nickname <input id="jNick" maxlength="20" required placeholder="e.g. AK47 😎"></label>
+      <div class="label">Pick your avatar</div>
+      <div id="avatarGrid" class="avatar-grid"></div>
+      <button class="btn primary wide" type="submit" id="joinBtn">Join the party 🎉</button>
+      <button class="link join-dj" type="button" id="joinSwitch">Use a different account</button>
+    </div>
     <div class="err" id="joinErr"></div>
-    <div class="or" id="joinOr"><span>have an account?</span></div>
-    <button class="btn google wide" type="button" id="joinGoogle"><span class="g">G</span> Sign in with Google</button>
-    <p class="muted small" style="text-align:center;margin:0">No account? Just join as a guest above. You can sign in any time.</p>
   </form>
 </div>
 
@@ -304,7 +309,7 @@
     </div>
 
     <div id="accGuest">
-      <p class="muted">You're chatting as a <b>guest</b>. Sign in to keep your nickname on any device<span class="credits-only">, collect credits and receive gifts 🎁</span>.</p>
+      <p class="muted">Sign in with Google to keep your nickname on any device<span class="credits-only">, collect credits and receive gifts 🎁</span>.</p>
       <button class="btn google wide" id="googleBtn" type="button"><span class="g">G</span> Continue with Google</button>
       <div class="or"><span>or use email</span></div>
       <form id="emailForm" class="stack">
